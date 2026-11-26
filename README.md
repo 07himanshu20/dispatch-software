@@ -123,3 +123,4 @@ frontend/src/
   dispatch/    dashboard shell and every dispatch screen
   components/  shared booking form, map, address autocomplete
 ```
+# dispatch-software
