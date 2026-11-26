@@ -1,0 +1,42 @@
+.page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
+
+/* KPI tile with drill-down dropdown */
+.kpi { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-sm); transition: border-color 0.12s, box-shadow 0.12s; }
+.kpi:hover { border-color: #cdd3e0; }
+.kpi.open { border-color: var(--navy-600); box-shadow: 0 0 0 3px rgba(44, 70, 125, 0.12); z-index: 30; }
+.kpi-face { display: flex; flex-direction: column; gap: 6px; width: 100%; padding: 16px 18px; text-align: left; border: 0; background: none; border-radius: var(--radius); }
+.kpi-value { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; color: var(--ink); }
+.kpi-hint { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12.5px; color: var(--muted); min-height: 18px; }
+.kpi.warn .kpi-hint { color: var(--warn); }
+.kpi.bad .kpi-hint { color: var(--bad); }
+.kpi-chev { color: var(--faint); transition: transform 0.15s; flex-shrink: 0; }
+.kpi.open .kpi-chev { transform: rotate(180deg); color: var(--ink-2); }
+.kpi-drop { position: absolute; left: -1px; right: -1px; top: calc(100% + 6px); min-width: 300px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); padding: 6px; max-height: 380px; overflow-y: auto; animation: pop 0.14s ease; }
+.kpi-row { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 9px 10px; border: 0; background: none; border-radius: 8px; }
+.kpi-row:not(:disabled):hover { background: var(--line-2); }
+.kpi-row:disabled { cursor: default; color: inherit; }
+.kpi-link { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 4px; padding: 9px; border-top: 1px solid var(--line-2); color: var(--accent); font-weight: 600; font-size: 13px; }
+.kpi-link:hover { text-decoration: underline; }
+
+/* Single-series bar chart */
+.bars { position: relative; padding: 6px 0 22px 46px; }
+.bars-grid { position: absolute; inset: 6px 0 22px 46px; display: flex; flex-direction: column; justify-content: space-between; pointer-events: none; }
+.bars-line { position: relative; border-top: 1px solid var(--line-2); height: 0; }
+.bars-line span { position: absolute; right: calc(100% + 8px); top: -8px; font-size: 11px; color: var(--faint); white-space: nowrap; }
+.bars-plot { position: relative; display: flex; align-items: flex-end; gap: 2px; height: 100%; }
+.bars-col { position: relative; flex: 1; height: 100%; display: flex; align-items: flex-end; justify-content: center; min-width: 0; }
+.bars-col.clickable { cursor: pointer; }
+.bars-bar { width: min(72%, 28px); min-height: 2px; background: var(--navy-700); border-radius: 4px 4px 0 0; transition: background 0.1s; }
+.bars-col.on .bars-bar { background: var(--accent); }
+.bars-col.on::before { content: ''; position: absolute; inset: 0; background: rgba(15, 29, 58, 0.04); border-radius: 4px; }
+.bars-x { position: absolute; top: calc(100% + 5px); font-size: 11px; color: var(--muted); white-space: nowrap; }
+.bars-tip { position: absolute; bottom: calc(100% - 30px); left: 50%; z-index: 20; display: flex; flex-direction: column; gap: 1px; padding: 7px 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow); white-space: nowrap; pointer-events: none; }
+.bars-tip.left { left: auto; right: 50%; }
+
+/* Ranked horizontal bars */
+.barlist { display: flex; flex-direction: column; gap: 4px; }
+.barlist-row { display: flex; flex-direction: column; gap: 6px; width: 100%; text-align: left; padding: 8px 8px; border: 0; background: none; border-radius: 8px; }
+.barlist-row:not(:disabled):hover { background: var(--line-2); }
+.barlist-row:disabled { cursor: default; color: inherit; }
+.barlist-track { display: block; height: 6px; border-radius: 3px; background: var(--line-2); overflow: hidden; }
+.barlist-fill { display: block; height: 100%; border-radius: 3px; background: var(--navy-700); }
