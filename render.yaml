@@ -1,0 +1,45 @@
+# Render blueprint: the Django backend plus Redis, both on the free plan.
+# PostgreSQL is hosted on Neon; paste its connection string into DATABASE_URL.
+services:
+  - type: web
+    name: meridian-backend
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: bash start-prod.sh
+    healthCheckPath: /api/auth/captcha/
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: DJANGO_DEBUG
+        value: "0"
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: meridian-redis
+          property: connectionString
+      - key: DATABASE_URL
+        sync: false
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
+      - key: GOOGLE_CREDENTIALS_JSON
+        sync: false
+      - key: GOOGLE_CLOUD_PROJECT
+        sync: false
+      - key: GOOGLE_CLOUD_LOCATION
+        value: asia-south1
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash
+      - key: BRAND_NAME
+        value: Meridian Chauffeurs
+      - key: CURRENCY
+        value: GBP
+
+  - type: keyvalue
+    name: meridian-redis
+    plan: free
+    maxmemoryPolicy: allkeys-lru
+    ipAllowList: []

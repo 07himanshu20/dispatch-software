@@ -13,7 +13,12 @@ def env(key, default=""):
 
 SECRET_KEY = env("DJANGO_SECRET_KEY", "dev-only")
 DEBUG = env("DJANGO_DEBUG", "1") == "1"
-ALLOWED_HOSTS = ["*"] if DEBUG else env("ALLOWED_HOSTS").split(",")
+ALLOWED_HOSTS = ["*"] if DEBUG else [h.strip() for h in env("ALLOWED_HOSTS").split(",") if h.strip()]
+if env("RENDER_EXTERNAL_HOSTNAME"):  # set automatically by Render
+    ALLOWED_HOSTS.append(env("RENDER_EXTERNAL_HOSTNAME"))
+if not DEBUG:
+    # The host terminates https and forwards plain http, telling us so in this header.
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
 INSTALLED_APPS = [
     "daphne",
@@ -55,16 +60,35 @@ TEMPLATES = [
     }
 ]
 
-DATABASES = {
-    "default": {
+def _database():
+    """DATABASE_URL (hosted, e.g. Neon) wins; otherwise the separate DB_* settings (local)."""
+    url = env("DATABASE_URL")
+    if not url:
+        return {
+            "ENGINE": "django.db.backends.postgresql",
+            "NAME": env("DB_NAME", "chauffeur_dispatch"),
+            "USER": env("DB_USER"),
+            "PASSWORD": env("DB_PASSWORD"),
+            "HOST": env("DB_HOST", "localhost"),
+            "PORT": env("DB_PORT", "5432"),
+        }
+    from urllib.parse import parse_qsl, unquote, urlsplit
+
+    u = urlsplit(url)
+    options = dict(parse_qsl(u.query))
+    options.setdefault("sslmode", "require")
+    return {
         "ENGINE": "django.db.backends.postgresql",
-        "NAME": env("DB_NAME", "chauffeur_dispatch"),
-        "USER": env("DB_USER"),
-        "PASSWORD": env("DB_PASSWORD"),
-        "HOST": env("DB_HOST", "localhost"),
-        "PORT": env("DB_PORT", "5432"),
+        "NAME": unquote(u.path.lstrip("/")),
+        "USER": unquote(u.username or ""),
+        "PASSWORD": unquote(u.password or ""),
+        "HOST": u.hostname or "",
+        "PORT": str(u.port or 5432),
+        "OPTIONS": options,
     }
-}
+
+
+DATABASES = {"default": _database()}
 
 REDIS_URL = env("REDIS_URL", "redis://127.0.0.1:6379/3")
 
@@ -130,6 +154,14 @@ CURRENCY = env("CURRENCY", "GBP")
 GOOGLE_CLOUD_PROJECT = env("GOOGLE_CLOUD_PROJECT")
 GOOGLE_CLOUD_LOCATION = env("GOOGLE_CLOUD_LOCATION", "us-central1")
 GEMINI_MODEL = env("GEMINI_MODEL", "gemini-2.5-flash")
+if env("GOOGLE_CREDENTIALS_JSON"):
+    # Hosted: the service-account key arrives as a secret setting; google-auth wants a file.
+    import tempfile
+
+    _key = Path(tempfile.gettempdir()) / "google-credentials.json"
+    _key.write_text(env("GOOGLE_CREDENTIALS_JSON"))
+    _key.chmod(0o600)
+    os.environ["GOOGLE_APPLICATION_CREDENTIALS"] = str(_key)
 if not env("GOOGLE_APPLICATION_CREDENTIALS"):
     # An empty value would make google-auth look for a file named "".
     os.environ.pop("GOOGLE_APPLICATION_CREDENTIALS", None)
