@@ -2,7 +2,7 @@
 import { Fragment, useState } from 'react'
 import { BookOpen, Check, ExternalLink, KeyRound, Plus, ShieldAlert } from 'lucide-react'
 import { Chevron, Empty, Loading, Modal, StatusPill, useLoad, useToast } from '../../../components/ui'
-import { api } from '../../../lib/api'
+import { api, backendUrl } from '../../../lib/api'
 import { date, dateTime, money, number } from '../../../lib/format'
 import type { Row } from '../../../lib/types'
 import { BarChart, KpiTile, PageHeader } from '../../kit'
@@ -114,7 +114,7 @@ export function OpenApi() {
     <div className="stack loose">
       <PageHeader title="Open API" subtitle="Sell dispatch as a service: chauffeur operators and dispatch-software vendors subscribe, get an API key and build on your platform."
         actions={<>
-          <a className="btn" href="/api/docs/" target="_blank" rel="noreferrer"><BookOpen size={15} /> API documentation <ExternalLink size={13} /></a>
+          <a className="btn" href={backendUrl('/api/docs/')} target="_blank" rel="noreferrer"><BookOpen size={15} /> API documentation <ExternalLink size={13} /></a>
           <button className="btn primary" onClick={() => setCreating(true)}><Plus size={16} /> New subscriber</button>
         </>} />
 
@@ -257,9 +257,9 @@ export function OpenApi() {
         <div className="card-head">
           <div><h3>Developer quick start</h3><span className="small muted">Every request carries the subscriber's key in the <code className="mono">X-API-Key</code> header. Responses include <code className="mono">X-RateLimit-*</code> and <code className="mono">X-Quota-*</code> headers.</span></div>
           <div className="row wrap">
-            <a className="btn sm" href="/api/docs/" target="_blank" rel="noreferrer">Swagger UI <ExternalLink size={13} /></a>
-            <a className="btn sm" href="/api/redoc/" target="_blank" rel="noreferrer">ReDoc <ExternalLink size={13} /></a>
-            <a className="btn sm" href="/api/schema/" target="_blank" rel="noreferrer">OpenAPI schema <ExternalLink size={13} /></a>
+            <a className="btn sm" href={backendUrl('/api/docs/')} target="_blank" rel="noreferrer">Swagger UI <ExternalLink size={13} /></a>
+            <a className="btn sm" href={backendUrl('/api/redoc/')} target="_blank" rel="noreferrer">ReDoc <ExternalLink size={13} /></a>
+            <a className="btn sm" href={backendUrl('/api/schema/')} target="_blank" rel="noreferrer">OpenAPI schema <ExternalLink size={13} /></a>
           </div>
         </div>
         <div className="card-body quickstart">
@@ -276,7 +276,7 @@ export function OpenApi() {
             <div className="section-label" style={{ marginBottom: 8 }}>Endpoints</div>
             <div className="endpoints">
               {ENDPOINTS.map(([method, path, what]) => (
-                <a key={method + path} className="endpoint" href="/api/docs/" target="_blank" rel="noreferrer" title="Open in the API documentation">
+                <a key={method + path} className="endpoint" href={backendUrl('/api/docs/')} target="_blank" rel="noreferrer" title="Open in the API documentation">
                   <span className={`method ${method.toLowerCase()}`}>{method}</span>
                   <span className="mono truncate">{path}</span>
                   <span className="small muted truncate">{what}</span>

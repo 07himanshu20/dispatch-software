@@ -1,0 +1,50 @@
+# ── Secrets (never commit) ─────────────────────────────
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*credentials*.json
+*service-account*.json
+
+# ── Python / Django ────────────────────────────────────
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+db.sqlite3
+backend/media/
+backend/staticfiles/
+
+# ── Node / Vite ────────────────────────────────────────
+node_modules/
+dist/
+dist-ssr/
+*.local
+*.tsbuildinfo
+.vercel/
+
+# ── Logs ───────────────────────────────────────────────
+*.log
+logs/
+npm-debug.log*
+
+# ── Editors and operating system ───────────────────────
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+
+# ── Claude Code local settings ─────────────────────────
+.claude/settings.local.json
+
+# ── Private reference material ─────────────────────────
+docs/original-request/

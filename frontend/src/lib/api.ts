@@ -1,5 +1,16 @@
 import type { Realm, User } from './types'
 
+/**
+ * Where the backend lives. Empty in development (Vite proxies /api, /v1 and /ws to Django).
+ * On a separate host such as Vercel, set VITE_API_URL, e.g. https://api.example.com
+ */
+const BACKEND = ((import.meta.env.VITE_API_URL as string | undefined) ?? '').replace(/\/+$/, '')
+
+/** Full address of a backend path such as /api/docs/. */
+export function backendUrl(path: string): string {
+  return BACKEND + path
+}
+
 /** The client portal and the dispatch desk keep separate sign-ins, so both can be open at once. */
 export function currentRealm(): Realm {
   return window.location.pathname.startsWith('/dispatch') ? 'dispatch' : 'client'
@@ -84,7 +95,7 @@ export async function api<T = any>(path: string, opts: Options = {}): Promise<T>
     headers['Content-Type'] = 'application/json'
     body = JSON.stringify(opts.body)
   }
-  let url = path
+  let url = BACKEND + path
   if (opts.params) {
     const qs = new URLSearchParams()
     for (const [k, v] of Object.entries(opts.params)) if (v !== null && v !== undefined && v !== '') qs.set(k, String(v))
@@ -117,6 +128,6 @@ export async function api<T = any>(path: string, opts: Options = {}): Promise<T>
 /** WebSocket URL for a path such as /ws/track/MC-ABC123/ with the current sign-in token. */
 export function wsUrl(path: string): string {
   const session = readSession()
-  const scheme = window.location.protocol === 'https:' ? 'wss' : 'ws'
-  return `${scheme}://${window.location.host}${path}?token=${encodeURIComponent(session?.token ?? '')}`
+  const origin = BACKEND || window.location.origin
+  return `${origin.replace(/^http/, 'ws')}${path}?token=${encodeURIComponent(session?.token ?? '')}`
 }

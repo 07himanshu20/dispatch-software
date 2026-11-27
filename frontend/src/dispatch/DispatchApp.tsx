@@ -8,7 +8,7 @@ import {
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { Field, Spinner, StatusPill, useClickOutside } from '../components/ui'
-import { api } from '../lib/api'
+import { api, backendUrl } from '../lib/api'
 import type { Session } from '../lib/api'
 import { humanize, initials, relative, shortAddress } from '../lib/format'
 import { useSession } from '../lib/session'
@@ -402,7 +402,7 @@ function TopBar({ onMenu }: { onMenu: () => void }) {
             <div className="dx-menu right">
               <div className="dx-menu-title">{user.email}</div>
               <a className="dx-menu-item" href="/" target="_blank" rel="noreferrer"><ExternalLink size={15} /> Client portal</a>
-              <a className="dx-menu-item" href="/api/docs/" target="_blank" rel="noreferrer"><KeyRound size={15} /> Open API documentation</a>
+              <a className="dx-menu-item" href={backendUrl('/api/docs/')} target="_blank" rel="noreferrer"><KeyRound size={15} /> Open API documentation</a>
               <button className="dx-menu-item" onClick={() => signOut()}><LogOut size={15} /> Sign out</button>
             </div>
           )}

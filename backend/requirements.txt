@@ -16,3 +16,4 @@ pydantic==2.14.4
 python-dotenv==1.2.4
 redis==8.2.0
 requests==2.34.2
+django-cors-headers==4.9.0

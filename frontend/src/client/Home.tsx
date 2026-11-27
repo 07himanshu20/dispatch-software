@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { ArrowRight, Briefcase, Clock, GlassWater, MapPinned, MessageCircle, Plane, ShieldCheck } from 'lucide-react'
-import { api } from '../lib/api'
+import { api, backendUrl } from '../lib/api'
 import { useSession } from '../lib/session'
 import type { Meta } from '../lib/types'
 import { useLoad } from '../components/ui'
@@ -193,7 +193,7 @@ export default function Home() {
         <span>© {new Date().getFullYear()} Meridian Chauffeurs. Licensed private hire operator.</span>
         <span className="row" style={{ gap: 18 }}>
           <Link to="/dispatch">Dispatch desk login</Link>
-          <a href="/api/docs/" target="_blank" rel="noreferrer">Open API</a>
+          <a href={backendUrl('/api/docs/')} target="_blank" rel="noreferrer">Open API</a>
         </span>
       </footer>
     </div>
