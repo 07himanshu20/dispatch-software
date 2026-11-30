@@ -1,34 +1,21 @@
-# Render blueprint: the Django backend plus Redis, both on the free plan.
-# PostgreSQL is hosted on Neon; paste its connection string into DATABASE_URL.
-services:
-  - type: web
-    name: meridian-backend
-    runtime: python
-    plan: free
-    rootDir: backend
-    buildCommand: pip install -r requirements.txt
-    startCommand: bash start-prod.sh
-    healthCheckPath: /api/auth/captcha/
+# Render blueprint: both Django backends plus one Redis, all on the free plan.
+# PostgreSQL is hosted on Neon; BOTH apps use the SAME database, so paste the same
+# connection string into DATABASE_URL for both services.
+#
+# The two apps talk to each other over REST, using each other's public address
+# (DISPATCH_API_URL / CLIENT_API_URL below) and a shared secret (SERVICE_TOKEN).
+# If Render gives a service a different address than the one written here,
+# correct those two values in the Render dashboard.
+
+envVarGroups:
+  - name: meridian-shared
     envVars:
-      - key: PYTHON_VERSION
-        value: 3.12.8
+      - key: SERVICE_TOKEN        # the secret the two apps show each other
+        generateValue: true
       - key: DJANGO_DEBUG
         value: "0"
-      - key: DJANGO_SECRET_KEY
-        generateValue: true
-      - key: REDIS_URL
-        fromService:
-          type: keyvalue
-          name: meridian-redis
-          property: connectionString
-      - key: DATABASE_URL
-        sync: false
-      - key: CORS_ALLOWED_ORIGINS
-        sync: false
-      - key: GOOGLE_CREDENTIALS_JSON
-        sync: false
-      - key: GOOGLE_CLOUD_PROJECT
-        sync: false
+      - key: PYTHON_VERSION
+        value: 3.12.8
       - key: GOOGLE_CLOUD_LOCATION
         value: asia-south1
       - key: GEMINI_MODEL
@@ -37,6 +24,67 @@ services:
         value: Meridian Chauffeurs
       - key: CURRENCY
         value: GBP
+
+services:
+  # ── Dispatch software app (owns ride data; sets up the database) ──
+  - type: web
+    name: meridian-backend
+    runtime: python
+    plan: free
+    rootDir: dispatch-software/backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: bash start-prod.sh
+    healthCheckPath: /api/auth/captcha/
+    buildFilter:
+      paths: [dispatch-software/backend/**, shared/**]
+    envVars:
+      - fromGroup: meridian-shared
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: REDIS_URL
+        fromService: { type: keyvalue, name: meridian-redis, property: connectionString }
+      - key: REDIS_DB
+        value: "0"
+      - key: CLIENT_API_URL       # where the client booking app's backend lives
+        value: https://meridian-client.onrender.com
+      - key: DATABASE_URL
+        sync: false
+      - key: CORS_ALLOWED_ORIGINS # the dispatch dashboard's website address (Vercel)
+        sync: false
+      - key: GOOGLE_CREDENTIALS_JSON
+        sync: false
+      - key: GOOGLE_CLOUD_PROJECT
+        sync: false
+
+  # ── Client booking app (owns customer accounts and the AI assistant) ──
+  - type: web
+    name: meridian-client
+    runtime: python
+    plan: free
+    rootDir: client-booking/backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: bash start-prod.sh
+    healthCheckPath: /api/auth/captcha/
+    buildFilter:
+      paths: [client-booking/backend/**, shared/**]
+    envVars:
+      - fromGroup: meridian-shared
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: REDIS_URL
+        fromService: { type: keyvalue, name: meridian-redis, property: connectionString }
+      - key: REDIS_DB
+        value: "1"
+      - key: DISPATCH_API_URL     # where the dispatch software app's backend lives
+        value: https://meridian-backend.onrender.com
+      - key: DATABASE_URL
+        sync: false
+      - key: CORS_ALLOWED_ORIGINS # the client booking website's address (Vercel)
+        sync: false
+      - key: GOOGLE_CREDENTIALS_JSON
+        sync: false
+      - key: GOOGLE_CLOUD_PROJECT
+        sync: false
 
   - type: keyvalue
     name: meridian-redis
