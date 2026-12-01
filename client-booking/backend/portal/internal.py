@@ -2,6 +2,7 @@
 
 * ``events``         — dispatch tells us a booking changed; we push it to the passenger's screen.
 * ``assistant_chat`` — dispatch asks our AI assistant a question on behalf of an Open API subscriber.
+* ``customers``      — the dispatch desk asks us to create a customer account (we are the only writer of accounts).
 
 Every request must carry the shared service secret (see shared/common/service.py).
 """
@@ -59,3 +60,43 @@ def assistant_chat(request):
                         status=status.HTTP_400_BAD_REQUEST)
     rides = Rides(partner_id=scope["partner_id"], only=scope.get("only"))
     return Response(agent.chat(message, rides, str(session), focus_reference=d.get("reference")))
+
+
+@peer_api("POST")
+def customers(request):
+    """Create a customer account for the dispatch desk: name, email, mobile. No password is set; the
+    customer picks one with "Forgot password" on the booking site."""
+    import re
+
+    from django.core.exceptions import ValidationError
+    from django.core.validators import validate_email
+
+    from accounts.models import User
+
+    name = " ".join(str(request.data.get("name") or "").split())[:120]
+    email = str(request.data.get("email") or "").strip().lower()
+    phone = str(request.data.get("phone") or "").strip()
+    errors = {}
+    if len(name) < 2:
+        errors["name"] = "Enter the client's name."
+    try:
+        validate_email(email)
+    except ValidationError:
+        errors["email"] = "Enter a valid email address."
+    else:
+        if User.objects.filter(email__iexact=email).exists():
+            errors["email"] = "A client with this email already exists."
+    if not re.match(r"^\+?[0-9 ()\-]{7,20}$", phone):
+        errors["phone"] = "Enter a valid mobile number."
+    if errors:
+        return Response(errors, status=status.HTTP_400_BAD_REQUEST)
+    base = re.sub(r"[^a-z0-9.]", "", email.split("@")[0])[:22] or "client"
+    username, n = base, 1
+    while User.objects.filter(username__iexact=username).exists():
+        n += 1
+        username = f"{base}{n}"
+    first, _, last = name.partition(" ")
+    user = User.objects.create_user(username, email, None, first_name=first, last_name=last, role="customer",
+                                    phone=phone, address=str(request.data.get("address") or "")[:255])
+    return Response({"id": user.id, "name": user.display_name, "username": user.username, "email": user.email,
+                     "phone": user.phone}, status=status.HTTP_201_CREATED)

@@ -42,9 +42,57 @@ class Driver(models.Model):
     commission_pct = models.DecimalField(max_digits=5, decimal_places=2, default=20)
     languages = models.CharField(max_length=120, default="English")
     joined_on = models.DateField(null=True, blank=True)
+    pin = models.CharField(max_length=128, blank=True)  # hashed sign-in PIN for the driver phone app
 
     def __str__(self):
         return self.name
+
+
+class DriverDocument(models.Model):
+    """A scanned licence, badge, insurance certificate... attached to a driver."""
+    KINDS = [("pco_licence", "PCO licence"), ("driving_licence", "Driving licence"), ("dbs", "DBS certificate"),
+             ("insurance", "Insurance certificate"), ("mot", "MOT certificate"), ("phv_licence", "PHV vehicle licence"),
+             ("proof_of_address", "Proof of address"), ("other", "Other")]
+
+    driver = models.ForeignKey(Driver, on_delete=models.CASCADE, related_name="documents")
+    kind = models.CharField(max_length=20, choices=KINDS, default="other")
+    file = models.FileField(upload_to="driver_docs/%Y/%m/")
+    original_name = models.CharField(max_length=160, blank=True)
+    expires_on = models.DateField(null=True, blank=True)
+    note = models.CharField(max_length=200, blank=True)
+    uploaded_by = models.CharField(max_length=12, default="dispatch")  # dispatch / driver
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-uploaded_at"]
+
+    def __str__(self):
+        return f"{self.get_kind_display()} · {self.driver}"
+
+
+class InboundMessage(models.Model):
+    """A booking request that arrived by WhatsApp or email, waiting for the operator to review it."""
+    CHANNELS = [("whatsapp", "WhatsApp"), ("email", "Email")]
+    STATES = [("new", "New"), ("converted", "Converted"), ("dismissed", "Dismissed")]
+
+    partner = models.ForeignKey("partners.Partner", null=True, blank=True, on_delete=models.CASCADE, related_name="inbound_messages")
+    channel = models.CharField(max_length=10, choices=CHANNELS, default="whatsapp")
+    sender_name = models.CharField(max_length=120, blank=True)
+    sender_contact = models.CharField(max_length=160, blank=True)  # phone number or email address
+    subject = models.CharField(max_length=200, blank=True)
+    body = models.TextField()
+    external_id = models.CharField(max_length=120, blank=True, db_index=True)  # provider's message id, to drop repeats
+    received_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    status = models.CharField(max_length=10, choices=STATES, default="new", db_index=True)
+    parsed = models.JSONField(null=True, blank=True)
+    booking = models.ForeignKey("bookings.Booking", null=True, blank=True, on_delete=models.SET_NULL, related_name="inbound_messages")
+    handled_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-received_at"]
+
+    def __str__(self):
+        return f"{self.get_channel_display()} from {self.sender_name or self.sender_contact}"
 
 
 class CorporateAccount(models.Model):

@@ -3,8 +3,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import {
-  Banknote, Bell, CalendarPlus, CarFront, CheckCheck, ChevronDown, ClipboardList, ExternalLink, Handshake, KeyRound,
-  LayoutDashboard, LifeBuoy, Lock, LogOut, Mail, MapPin, Menu, Network, RefreshCw, Search, Share2, ShieldCheck, Users, X,
+  Banknote, Bell, CalendarPlus, CarFront, CheckCheck, ChevronDown, ClipboardList, ExternalLink, Handshake, Inbox, KeyRound,
+  LayoutDashboard, LifeBuoy, Lock, LogOut, Mail, MapPin, Menu, MessageCircle, Network, RefreshCw, Search, Share2, ShieldCheck, Smartphone, Users, X,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { Field, Spinner, StatusPill, useClickOutside } from '../components/ui'
@@ -18,10 +18,11 @@ import { ALL_SCREENS, NAV } from './nav'
 import type { NavEntry } from './nav'
 import { ROUTES } from './routes'
 import './dispatch.css'
+import './inbox.css'
 
 const ICONS: Record<string, LucideIcon> = {
   LayoutDashboard, ClipboardList, MapPin, CalendarPlus, CheckCheck, Share2, Users, CarFront, Handshake, Network,
-  Banknote, ShieldCheck, KeyRound, LifeBuoy,
+  Banknote, ShieldCheck, KeyRound, LifeBuoy, Inbox,
 }
 
 const isStaff = (user: User | null) => !!user && (user.role === 'dispatcher' || user.role === 'admin')
@@ -98,11 +99,11 @@ function Login() {
           </div>
         </div>
         <div>
-          <h1 className="dx-login-title">Every booking, driver and journey — on one screen.</h1>
+          <h1 className="dx-login-title">Every booking, driver and journey on one screen.</h1>
           <ul className="dx-login-points">
             <li>Bookings from the client portal appear the moment they are made</li>
             <li>Allocate the nearest chauffeur in one click and follow the car live</li>
-            <li>Finance, TfL compliance and Open API subscribers in the same place</li>
+            <li>WhatsApp and email requests become bookings in one click</li>
           </ul>
         </div>
         <div className="dx-login-foot">Authorised staff only · All activity is logged</div>
@@ -196,8 +197,10 @@ function Layout() {
 }
 
 function Sidebar({ rel, onClose }: { rel: string; onClose: () => void }) {
-  const { drivers, connected } = useLive()
+  const { drivers, connected, inboxUnread } = useLive()
   const [open, setOpen] = useState<Record<string, boolean>>({})
+  const [more, setMore] = useState(false)
+  const inSection = (section: (typeof NAV)[number]) => section.entries.some((e) => e.path === rel || e.children?.some((c) => c.path === rel))
   const activeGroup = useMemo(
     () => NAV.flatMap((s) => s.entries).find((e) => e.children?.some((c) => c.path === rel))?.path,
     [rel],
@@ -214,6 +217,7 @@ function Sidebar({ rel, onClose }: { rel: string; onClose: () => void }) {
       return (
         <Link key={e.path} to={`/dispatch/${e.path}`} className={`dx-nav-item ${rel === e.path ? 'active' : ''}`}>
           <Icon size={18} /> <span className="grow">{e.label}</span>
+          {e.path === 'inbox' && inboxUnread > 0 && <span className="dx-nav-count">{inboxUnread > 99 ? '99+' : inboxUnread}</span>}
         </Link>
       )
     }
@@ -254,12 +258,27 @@ function Sidebar({ rel, onClose }: { rel: string; onClose: () => void }) {
         <div className="dx-fleet-foot">{drivers.length} chauffeurs tracked</div>
       </Link>
       <nav className="dx-nav">
-        {NAV.map((section) => (
-          <div key={section.title}>
-            <div className="dx-nav-label">{section.title}</div>
-            {section.entries.map(entry)}
-          </div>
-        ))}
+        {NAV.map((section) => {
+          if (!section.collapsed) {
+            return (
+              <div key={section.title}>
+                <div className="dx-nav-label">{section.title}</div>
+                {section.entries.map(entry)}
+              </div>
+            )
+          }
+          const shown = more || inSection(section)
+          return (
+            <div key={section.title} className={`dx-nav-more ${shown ? 'open' : ''}`}>
+              <button type="button" className="dx-nav-label dx-nav-toggle" aria-expanded={shown} onClick={() => setMore(!shown)}>
+                <span className="grow">{section.title}</span>
+                <span className="dx-nav-toggle-n">{section.entries.length}</span>
+                <ChevronDown size={14} className="dx-nav-chev" />
+              </button>
+              {shown && section.entries.map(entry)}
+            </div>
+          )
+        })}
       </nav>
     </aside>
   )
@@ -268,7 +287,7 @@ function Sidebar({ rel, onClose }: { rel: string; onClose: () => void }) {
 function TopBar({ onMenu }: { onMenu: () => void }) {
   const { user, signOut } = useSession()
   const navigate = useNavigate()
-  const { events } = useLive()
+  const { events, inboxUnread, inboxArrivals } = useLive()
 
   // Screen search
   const [query, setQuery] = useState('')
@@ -303,7 +322,7 @@ function TopBar({ onMenu }: { onMenu: () => void }) {
   const [bellOpen, setBellOpen] = useState(false)
   const [seen, setSeen] = useState(0)
   const bellRef = useClickOutside<HTMLDivElement>(() => setBellOpen(false))
-  const unread = events.filter((e) => e.id > seen).length
+  const unread = events.filter((e) => e.id > seen).length + inboxUnread
 
   // User menu
   const [userOpen, setUserOpen] = useState(false)
@@ -363,6 +382,26 @@ function TopBar({ onMenu }: { onMenu: () => void }) {
         </button>
         {bellOpen && (
           <div className="dx-menu right wide">
+            {inboxUnread > 0 && (
+              <>
+                <div className="dx-menu-title">WhatsApp &amp; email · {inboxUnread} to review</div>
+                {inboxArrivals.filter((m) => m.status === 'new').slice(0, 3).map((m) => (
+                  <button key={`m${m.id}`} className="dx-menu-item"
+                    onClick={() => {
+                      setBellOpen(false)
+                      navigate(`/dispatch/inbox?m=${m.id}`)
+                    }}>
+                    <span className={`ib-chan ${m.channel}`}>{m.channel === 'email' ? <Mail size={14} /> : <MessageCircle size={14} />}</span>
+                    <span className="grow" style={{ minWidth: 0 }}>
+                      <span className="strong truncate" style={{ display: 'block' }}>{m.sender_name || m.sender_contact || 'Unknown sender'}</span>
+                      <span className="small muted truncate" style={{ display: 'block' }}>{m.preview}</span>
+                    </span>
+                    <span className="small faint nowrap">{relative(m.received_at)}</span>
+                  </button>
+                ))}
+                <Link to="/dispatch/inbox" className="kpi-link" onClick={() => setBellOpen(false)}>Open the inbox</Link>
+              </>
+            )}
             <div className="dx-menu-title">Live booking activity</div>
             {events.length === 0 && <div className="dx-menu-note">No activity yet in this session. New bookings and status changes appear here as they happen.</div>}
             {events.map((e) => (
@@ -402,6 +441,7 @@ function TopBar({ onMenu }: { onMenu: () => void }) {
             <div className="dx-menu right">
               <div className="dx-menu-title">{user.email}</div>
               <a className="dx-menu-item" href={SISTER_URL || '/'} target="_blank" rel="noreferrer"><ExternalLink size={15} /> Client portal</a>
+              <a className="dx-menu-item" href="/driver" target="_blank" rel="noreferrer"><Smartphone size={15} /> Driver phone app</a>
               <a className="dx-menu-item" href={backendUrl('/api/docs/')} target="_blank" rel="noreferrer"><KeyRound size={15} /> Open API documentation</a>
               <button className="dx-menu-item" onClick={() => signOut()}><LogOut size={15} /> Sign out</button>
             </div>

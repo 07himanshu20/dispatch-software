@@ -1,9 +1,12 @@
-import { Link } from 'react-router-dom'
-import { ArrowRight, Briefcase, Clock, GlassWater, MapPinned, MessageCircle, Plane, ShieldCheck } from 'lucide-react'
+import { useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { ArrowRight, Briefcase, CalendarDays, Clock, Luggage, Users } from 'lucide-react'
 import { api, SISTER_URL } from '../lib/api'
 import { useSession } from '../lib/session'
-import type { Meta } from '../lib/types'
+import type { Meta, Place } from '../lib/types'
+import AddressInput from '../components/AddressInput'
 import { useLoad } from '../components/ui'
+import { saveDraft } from './BookingWizard'
 
 export function Brand({ to = '/' }: { to?: string }) {
   return (
@@ -14,187 +17,184 @@ export function Brand({ to = '/' }: { to?: string }) {
   )
 }
 
-/** The poster: a chauffeur car under a night skyline, drawn in SVG so it needs no image file. */
-function Poster() {
-  const windows: [number, number][] = []
-  const towers = [[18, 150, 46, 250], [70, 110, 38, 290], [114, 175, 52, 225], [172, 90, 40, 310], [218, 140, 58, 260], [282, 60, 44, 340], [332, 125, 50, 275], [388, 165, 44, 235], [438, 100, 50, 300]]
-  towers.forEach(([x, y, w, h], t) => {
-    for (let wx = x + 7; wx < x + w - 6; wx += 10) for (let wy = y + 12; wy < y + h - 10; wy += 16) if ((wx * 7 + wy * 13 + t * 5) % 5 < 2) windows.push([wx, wy])
-  })
+const SERVICES = [
+  { img: 'airport', title: 'Airport transfers', text: 'We watch your flight and adjust the pickup. Your chauffeur meets you in arrivals and takes the bags.' },
+  { img: 'corporate', title: 'Business travel', text: 'Punctual cars for meetings, roadshows and visiting clients, billed to one monthly account.' },
+  { img: 'evening', title: 'Evenings and occasions', text: 'Dinners, theatre and weddings. The car waits nearby and is at the door when you are ready.' },
+  { img: 'sunset', title: 'By the hour', text: 'Keep the same chauffeur for the day and change your plans as often as you need to.' },
+]
+
+const STEPS = [
+  ['Tell us where and when', 'Pick your addresses from live suggestions. Booking for a guest takes one extra line.'],
+  ['Choose the route and the car', 'Every route is drawn on the map with its fixed fare. Pick the one you prefer, then the car.'],
+  ['Follow your chauffeur', 'See the car approach in real time, with the driver’s name, number plate and arrival time.'],
+]
+
+const pad = (n: number) => String(n).padStart(2, '0')
+
+/** The booking box in the hero. It collects the journey and hands it to the booking steps. */
+function QuickBook() {
+  const navigate = useNavigate()
+  const [pickup, setPickup] = useState<Place | null>(null)
+  const [dropoff, setDropoff] = useState<Place | null>(null)
+  const [day, setDay] = useState('')
+  const [clock, setClock] = useState('')
+  const now = new Date()
+  const today = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+
+  const search = () => {
+    saveDraft({ pickup, dropoff, day: day || undefined, clock: day ? clock || '09:00' : undefined })
+    navigate('/book') // visitors book first and are asked for an account just before payment
+  }
+
   return (
-    <svg viewBox="0 0 500 600" preserveAspectRatio="xMidYMid slice" role="img" aria-label="A chauffeur-driven saloon on a city street at night">
-      <defs>
-        <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#0b1733" /><stop offset="0.55" stopColor="#1c3468" /><stop offset="1" stopColor="#3a2f55" /></linearGradient>
-        <linearGradient id="road" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#141c30" /><stop offset="1" stopColor="#070b16" /></linearGradient>
-        <linearGradient id="body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#2b3550" /><stop offset="0.45" stopColor="#0d1324" /><stop offset="1" stopColor="#05070e" /></linearGradient>
-        <radialGradient id="moon" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stopColor="#fff6dd" /><stop offset="1" stopColor="#fff6dd" stopOpacity="0" /></radialGradient>
-        <radialGradient id="beam" cx="0" cy="0.5" r="1"><stop offset="0" stopColor="#ffe9a8" stopOpacity="0.85" /><stop offset="1" stopColor="#ffe9a8" stopOpacity="0" /></radialGradient>
-      </defs>
-      <rect width="500" height="600" fill="url(#sky)" />
-      <circle cx="392" cy="92" r="70" fill="url(#moon)" opacity="0.5" />
-      <circle cx="392" cy="92" r="24" fill="#fff3d1" />
-      {[[40, 50], [110, 30], [190, 62], [250, 24], [300, 80], [460, 40], [80, 96], [150, 20]].map(([x, y], i) => <circle key={i} cx={x} cy={y} r="1.2" fill="#fff" opacity="0.7" />)}
-      {towers.map(([x, y, w, h], i) => <rect key={i} x={x} y={y} width={w} height={h} fill={i % 2 ? '#0e1a38' : '#122147'} />)}
-      {windows.map(([x, y], i) => <rect key={i} x={x} y={y} width="4" height="7" fill="#ffd98a" opacity={0.35 + ((i * 37) % 50) / 100} />)}
-      <rect x="302" y="36" width="4" height="26" fill="#122147" />
-      <circle cx="304" cy="34" r="2.5" fill="#ff5d5d" />
-      <rect y="400" width="500" height="200" fill="url(#road)" />
-      <rect y="398" width="500" height="3" fill="#2a3552" />
-      {[0, 1, 2, 3, 4].map((i) => <rect key={i} x={20 + i * 110} y="520" width="60" height="5" rx="2" fill="#c8a45a" opacity="0.55" />)}
-      <ellipse cx="250" cy="492" rx="190" ry="14" fill="#000" opacity="0.55" />
-      <path d="M418 452 h70 v40 h-70z" fill="url(#beam)" opacity="0.5" />
-      {/* saloon */}
-      <path d="M62 470 C62 448 78 440 104 436 L150 430 C176 404 206 392 252 392 L300 392 C336 392 362 408 386 432 L420 438 C438 442 446 452 446 468 L446 478 C446 484 442 488 436 488 L72 488 C66 488 62 484 62 478 Z" fill="url(#body)" />
-      <path d="M168 430 C188 410 212 402 250 402 L262 402 L262 430 Z" fill="#7fa4d8" opacity="0.5" />
-      <path d="M272 402 L298 402 C328 402 348 414 366 430 L272 430 Z" fill="#7fa4d8" opacity="0.5" />
-      <path d="M104 436 L150 430 L386 432 L420 438" stroke="#55627f" strokeWidth="1.5" fill="none" />
-      <rect x="264" y="402" width="6" height="84" fill="#05070e" opacity="0.6" />
-      <rect x="60" y="474" width="388" height="3" fill="#c8a45a" opacity="0.5" />
-      <rect x="424" y="446" width="20" height="9" rx="3" fill="#fff1c2" />
-      <rect x="62" y="448" width="14" height="8" rx="3" fill="#ff4a4a" />
-      {[136, 372].map((cx) => (
-        <g key={cx}>
-          <circle cx={cx} cy="486" r="30" fill="#05070e" />
-          <circle cx={cx} cy="486" r="19" fill="#1b2440" stroke="#8a94a8" strokeWidth="2" />
-          <circle cx={cx} cy="486" r="6" fill="#c8a45a" />
-          {[0, 60, 120].map((a) => <rect key={a} x={cx - 1} y="468" width="2" height="36" fill="#8a94a8" transform={`rotate(${a} ${cx} 486)`} />)}
-        </g>
-      ))}
-      <rect width="500" height="600" fill="url(#sky)" opacity="0.12" />
-    </svg>
+    <form className="qb" onSubmit={(e) => { e.preventDefault(); search() }}>
+      <h2>Book a journey</h2>
+      <div className="field">
+        <label>Pickup</label>
+        <AddressInput value={pickup} onChange={setPickup} placeholder="Address, airport or hotel" kind="pickup" />
+      </div>
+      <div className="field">
+        <label>Drop-off</label>
+        <AddressInput value={dropoff} onChange={setDropoff} placeholder="Address, airport or hotel" kind="dropoff" near={pickup} />
+      </div>
+      <div className="qb-when">
+        <div className="field">
+          <label htmlFor="qb-day">Date</label>
+          <div className="qb-ico"><CalendarDays size={16} /><input id="qb-day" className="input" type="date" min={today} value={day} onChange={(e) => setDay(e.target.value)} /></div>
+        </div>
+        <div className="field">
+          <label htmlFor="qb-clock">Time</label>
+          <div className="qb-ico"><Clock size={16} /><input id="qb-clock" className="input" type="time" step={300} value={clock} onChange={(e) => setClock(e.target.value)} /></div>
+        </div>
+      </div>
+      <button type="submit" className="qb-go">Search ride <ArrowRight size={17} /></button>
+      <p className="qb-note">Leave the date empty to travel as soon as possible. The fare is fixed and shown before you pay.</p>
+    </form>
   )
 }
-
-const SERVICES = [
-  { icon: Plane, title: 'Airport transfers', text: 'Flight-tracked pickups at every London airport, with a chauffeur waiting in arrivals and time to spare.' },
-  { icon: Briefcase, title: 'Corporate travel', text: 'Discreet, punctual cars for board meetings, roadshows and client hospitality, on one monthly account.' },
-  { icon: GlassWater, title: 'Events & occasions', text: 'Weddings, premieres and evenings out, with the car prepared exactly as you like it.' },
-  { icon: Clock, title: 'By the hour', text: 'Keep a chauffeur at your disposal for the day and change your plans as often as you need.' },
-]
 
 export default function Home() {
   const { user } = useSession()
   const { data: meta } = useLoad<Meta>(() => api('/api/meta/', { anonymous: true }))
-  const bookTo = user ? '/app/new' : '/signup'
 
   return (
     <div className="home">
-      <header className="home-hero on-dark">
+      <header className="hero on-dark">
         <nav className="home-nav">
           <Brand />
           <div className="links">
             <a href="#services" className="hide-sm">Services</a>
             <a href="#fleet" className="hide-sm">Fleet</a>
             <a href="#how" className="hide-sm">How it works</a>
-            {user ? (
-              <Link to="/app/new" className="btn primary">Open my portal</Link>
-            ) : (
-              <>
-                <Link to="/login" className="btn ghost">Log in</Link>
-                <Link to="/signup" className="btn primary">Sign up</Link>
-              </>
-            )}
+            {user && <Link to="/app/bookings" className="btn primary">My bookings</Link>}
           </div>
         </nav>
         <div className="hero-grid">
-          <div>
-            <div className="banner"><b>MERIDIAN</b> London's private chauffeur service · available 24/7</div>
-            <h1 className="hero-title">Every journey, <em>quietly</em> exceptional.</h1>
+          <div className="hero-text">
+            <p className="hero-kicker">Private chauffeur service</p>
+            <h1 className="hero-title">Every journey, quietly on time.</h1>
             <p className="hero-copy">
-              A professional chauffeur, an immaculate car and a route planned around you. Book in under a minute,
-              choose the way you want to travel, and follow your car live from door to door.
+              A licensed chauffeur, a spotless car and a fare agreed before you set off.
+              Book in a minute and follow your car on the map from door to door.
             </p>
-            <div className="hero-cta">
-              {user ? (
-                <Link to="/app/new" className="btn primary lg">Book a ride <ArrowRight size={18} /></Link>
-              ) : (
-                <>
-                  <Link to="/login" className="btn primary lg">Log in to book <ArrowRight size={18} /></Link>
-                  <Link to="/signup" className="btn outline lg">Create an account</Link>
-                </>
-              )}
-            </div>
-            <div className="hero-stats">
-              <div><b>24/7</b><span>dispatch desk</span></div>
-              <div><b>4.8 / 5</b><span>average chauffeur rating</span></div>
-              <div><b>4 classes</b><span>from saloon to seven-seat MPV</span></div>
-            </div>
           </div>
-          <div className="poster">
-            <Poster />
-            <div className="poster-cap">
-              <div>
-                <div className="s">Chauffeured cars</div>
-                <div className="t">Your car is waiting.</div>
-              </div>
-              <div className="poster-tag"><b>Live tracking</b>from pickup to drop-off</div>
-            </div>
-          </div>
+          <QuickBook />
         </div>
+        <ul className="hero-facts">
+          <li><b>24 hours</b><span>dispatch desk, every day</span></li>
+          <li><b>Fixed fares</b><span>shown before you book</span></li>
+          <li><b>Flight tracking</b><span>on every airport pickup</span></li>
+          <li><b>Licensed</b><span>private hire operator</span></li>
+        </ul>
       </header>
 
       <section className="home-section" id="services">
-        <div className="eyebrow">Chauffeured car services</div>
-        <h2>One standard, whatever the occasion.</h2>
-        <p className="lede">Licensed, vetted chauffeurs and late-model executive vehicles, with fixed fares shown before you book.</p>
-        <div className="grid c4" style={{ marginTop: 32 }}>
+        <div className="sec-head">
+          <h2>One standard, whatever the journey.</h2>
+          <p>Vetted chauffeurs and late-model cars for the airport run, the working day and the evening out.</p>
+        </div>
+        <div className="svc-grid">
           {SERVICES.map((s) => (
-            <div className="svc" key={s.title}>
-              <div className="svc-icon"><s.icon size={20} /></div>
-              <h3>{s.title}</h3>
-              <p>{s.text}</p>
-            </div>
+            <article className="svc" key={s.title}>
+              <img src={`/img/${s.img}.jpg`} alt="" loading="lazy" />
+              <div className="svc-text">
+                <h3>{s.title}</h3>
+                <p>{s.text}</p>
+              </div>
+            </article>
           ))}
         </div>
       </section>
 
-      <div className="band">
-        <section className="home-section" id="how">
-          <div className="eyebrow">How it works</div>
-          <h2>Booked in three steps.</h2>
-          <div className="grid c3 steps" style={{ marginTop: 32 }}>
-            <div className="step"><h3>Tell us where and when</h3><p className="muted">Pick addresses from live suggestions, add guests, pets and the amenities you want in the car.</p></div>
-            <div className="step"><h3>Choose your route</h3><p className="muted">See every route on the map, or simply write “via Hammersmith” and we will plan it your way.</p></div>
-            <div className="step"><h3>Follow your car live</h3><p className="muted">Watch your chauffeur approach in real time and ask our assistant anything about your ride.</p></div>
-          </div>
-          <div className="grid c3" style={{ marginTop: 40 }}>
-            <div className="row top"><MapPinned size={22} color="var(--accent)" /><div><h3>Real-time tracking</h3><p className="muted">Your car on the map, with a live arrival time.</p></div></div>
-            <div className="row top"><MessageCircle size={22} color="var(--accent)" /><div><h3>AI concierge</h3><p className="muted">Who is my driver? Where is my car? Just ask.</p></div></div>
-            <div className="row top"><ShieldCheck size={22} color="var(--accent)" /><div><h3>Licensed and insured</h3><p className="muted">Every chauffeur and vehicle fully licensed for private hire.</p></div></div>
-          </div>
-        </section>
-      </div>
+      <section className="split" id="how">
+        <img src="/img/hourly.jpg" alt="A chauffeur at the wheel in the city at dusk" loading="lazy" />
+        <div className="split-text">
+          <h2>Booked in three short steps.</h2>
+          <ol className="how">
+            {STEPS.map(([title, text]) => (
+              <li key={title}><h3>{title}</h3><p>{text}</p></li>
+            ))}
+          </ol>
+          <p className="split-note">Questions on the day? Ask the assistant in your account: who the driver is, where the car is, when it arrives.</p>
+        </div>
+      </section>
 
       <section className="home-section" id="fleet">
-        <div className="eyebrow">The fleet</div>
-        <h2>The right car for every party.</h2>
-        <div className="grid c4" style={{ marginTop: 32 }}>
+        <div className="sec-head">
+          <h2>The fleet.</h2>
+          <p>Four classes, all in black, none older than three years.</p>
+        </div>
+        <div className="fleet-grid">
           {(meta?.vehicle_classes ?? []).map((v) => (
-            <div className="fleet-card" key={v.key}>
+            <article className="fleet-card" key={v.key}>
+              <img src={`/img/${v.key}.jpg`} alt={v.example} loading="lazy" />
               <h3>{v.label}</h3>
-              <p className="muted">{v.example}</p>
-              <p className="seats" style={{ marginTop: 12 }}>Up to {v.seats} guests</p>
-            </div>
+              <p className="eg">{v.example} or similar</p>
+              <p className="specs">
+                <span><Users size={14} /> {v.seats}</span>
+                <span><Luggage size={14} /> {v.suitcases}</span>
+                <span><Briefcase size={14} /> {v.carry_on}</span>
+              </p>
+            </article>
           ))}
         </div>
-        <div className="cta-band" style={{ marginTop: 48 }}>
-          <div>
-            <h2>Ready when you are.</h2>
-            <p style={{ opacity: 0.75, marginTop: 6 }}>Log in or create an account to book your first journey.</p>
-          </div>
+      </section>
+
+      <section className="closing on-dark">
+        <div>
+          <h2>Ready when you are.</h2>
+          <p>Tell us where and when. You will see the fixed fare before you decide.</p>
           <div className="row wrap">
-            {!user && <Link to="/login" className="btn lg">Log in</Link>}
-            <Link to={bookTo} className="btn primary lg">{user ? 'Book a ride' : 'Sign up'} <ArrowRight size={18} /></Link>
+            <Link to="/book" className="btn primary lg">Book a ride <ArrowRight size={18} /></Link>
           </div>
         </div>
       </section>
 
       <footer className="home-foot">
-        <span>© {new Date().getFullYear()} Meridian Chauffeurs. Licensed private hire operator.</span>
-        <span className="row" style={{ gap: 18 }}>
-          <a href={`${SISTER_URL}/dispatch`}>Dispatch desk login</a>
-          <a href={`${SISTER_URL}/dispatch/open-api`}>Open API</a>
-        </span>
+        <div className="foot-grid">
+          <div>
+            <Brand />
+            <p className="muted" style={{ marginTop: 14, maxWidth: 300 }}>Private hire to every airport, station and address, at any hour.</p>
+          </div>
+          <div>
+            <h4>Travel</h4>
+            <a href="#services">Services</a>
+            <a href="#fleet">Fleet</a>
+            <a href="#how">How it works</a>
+          </div>
+          <div>
+            <h4>Your journeys</h4>
+            <Link to="/book">Book a ride</Link>
+            <Link to={user ? '/app/bookings' : '/login'}>Manage my bookings</Link>
+          </div>
+          <div>
+            <h4>Operators</h4>
+            <a href={`${SISTER_URL}/dispatch`}>Dispatch desk</a>
+            <a href={`${SISTER_URL}/dispatch/open-api`}>Open API</a>
+          </div>
+        </div>
+        <p className="foot-legal">© {new Date().getFullYear()} Meridian Chauffeurs. Licensed private hire operator.</p>
       </footer>
     </div>
   )

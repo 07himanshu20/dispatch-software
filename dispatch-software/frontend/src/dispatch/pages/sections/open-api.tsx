@@ -31,7 +31,8 @@ const EXAMPLES: { title: string; note: string; code: string }[] = [
   { title: 'Track the vehicle', note: 'Position, bearing and ETA. Poll once a second to draw the car on a map.',
     code: `curl ${ORIGIN}/v1/bookings/{reference}/tracking -H "X-API-Key: <your key>"` },
   { title: 'Ask the AI passenger assistant', note: 'A LangGraph agent on Gemini that answers only from live booking data.',
-    code: `curl -X POST ${ORIGIN}/v1/assistant/chat \\\n  -H "X-API-Key: <your key>" -H "Content-Type: application/json" \\\n  -d '{"reference":"{reference}","message":"Where is my car and who is driving?"}'` },
+    code: `curl -X POST ${ORIGIN}/v1/assistant/chat \\\n  -H "X-API-Key: <your key>" -H "Content-Type: application/json" \\\n  -d '{"reference":"{reference}","message":"Where is my car and who is driving?"}'` },  { title: 'Send in a WhatsApp or email request', note: 'The message shows in the dispatch Inbox at once. Use the key of "Meridian Chauffeurs (this desk)" for your own inbox. WhatsApp and email providers that cannot add a header can use ?key=<your key> in the address.',
+    code: `curl -X POST ${ORIGIN}/v1/inbound/messages \\\n  -H "X-API-Key: <your key>" -H "Content-Type: application/json" \\\n  -d '{"channel":"whatsapp","sender_name":"Charlotte Hughes","sender_contact":"+447700900412","body":"Car tomorrow 7:15am from The Savoy to Heathrow T5, 2 people"}'` },
 ]
 
 const ENDPOINTS: [string, string, string][] = [
@@ -50,6 +51,8 @@ const ENDPOINTS: [string, string, string][] = [
   ['POST', '/v1/drivers', 'Register a driver and vehicle'],
   ['PATCH', '/v1/drivers/{id}', "Update a driver's availability or position"],
   ['POST', '/v1/assistant/chat', 'Ask the AI passenger assistant'],
+  ['POST', '/v1/inbound/messages', 'Send a WhatsApp or email booking request to the inbox'],
+  ['GET', '/v1/inbound/messages', 'List the messages you sent in, with the booking made from each'],
 ]
 
 export function OpenApi() {

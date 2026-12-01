@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Car, Check, CheckCircle2, Mail, MapPinned, MessageSquareText, Phone, ShieldCheck, Star, XCircle } from 'lucide-react'
 import MapView from '../components/MapView'
@@ -21,7 +22,7 @@ const LIVE = ['en_route', 'arrived', 'on_trip']
 const CANCELLABLE = ['pending', 'allocated', 'en_route', 'arrived']
 
 // ── New booking ───────────────────────────────────────────────────────
-export function NewBookingPage() {
+export function NewBookingPage({ brand }: { brand?: ReactNode } = {}) {
   const { user } = useSession()
   const navigate = useNavigate()
   const [done, setDone] = useState<{ booking: Booking; sent?: BookingNotifications } | null>(null)
@@ -29,7 +30,7 @@ export function NewBookingPage() {
 
   return (
     <>
-      {user && <BookingWizard key={formKey} user={user} onCreated={(booking, sent) => setDone({ booking, sent })} />}
+      <BookingWizard key={formKey} user={user} brand={brand} onCreated={(booking, sent) => setDone({ booking, sent })} />
       {done && (
         <Modal title="Booking confirmed" onClose={() => { setDone(null); setFormKey((k) => k + 1) }}
           footer={<>
@@ -296,7 +297,7 @@ export function TrackingPage() {
   if (!ref) {
     return (
       <>
-        <div className="portal-head"><div><h1>Live tracking</h1><p className="muted">Follow your car in real time once a ride is booked.</p></div></div>
+        <div className="portal-head tracking"><div><h1>Live tracking</h1><p className="muted">Follow your car in real time once a ride is booked.</p></div></div>
         <div className="card"><Empty title="No active ride to track" hint="Book a ride and you can follow your chauffeur here from the moment they set off." action={<Link to="/app/new" className="btn primary">Book a ride</Link>} /></div>
       </>
     )
@@ -304,7 +305,7 @@ export function TrackingPage() {
 
   return (
     <>
-      <div className="portal-head">
+      <div className="portal-head tracking">
         <div>
           <h1>Live tracking</h1>
           <p className="muted">Booking <span className="mono strong">{ref}</span>{booking && <> · {shortAddress(booking.pickup_address)} → {shortAddress(booking.dropoff_address)}</>}</p>
@@ -457,7 +458,7 @@ export function ProfilePage() {
 
   return (
     <>
-      <div className="portal-head"><div><h1>My profile</h1><p className="muted">Your contact details, identity document and password.</p></div></div>
+      <div className="portal-head profile"><div><h1>My profile</h1><p className="muted">Your contact details, identity document and password.</p></div></div>
       <div className="grid" style={{ gridTemplateColumns: 'minmax(0, 340px) minmax(0, 1fr)', alignItems: 'start' }}>
         <div className="stack">
           <div className="card pad stack" style={{ textAlign: 'center', alignItems: 'center' }}>

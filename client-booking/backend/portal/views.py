@@ -8,6 +8,7 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
+from accounts.views import too_many
 from common import service
 
 from .dispatch import BASE, Rides
@@ -27,15 +28,31 @@ def meta(request):
     return Response(data)
 
 
+def _visitor_over_limit(request, bucket, per_minute):
+    """Visitors who are not signed in get a per-minute allowance on the open endpoints."""
+    if request.user.is_authenticated:
+        return False
+    visitor = (request.META.get("HTTP_X_FORWARDED_FOR") or request.META.get("REMOTE_ADDR") or "?").split(",")[0].strip()
+    return too_many(f"{bucket}:{visitor}", per_minute, 60)
+
+
 @api_view(["GET"])
+@permission_classes([AllowAny])
 def places(request):
+    """Address suggestions. Open to visitors so the homepage booking box works; limited per visitor."""
+    if _visitor_over_limit(request, "places", 40):
+        return Response({"detail": "Too many searches. Please wait a moment."}, status=429)
     q = request.query_params
     return service.forward("GET", BASE + "/places/", timeout=(5, 20),
                            params={k: q[k] for k in ("q", "lat", "lng") if k in q})
 
 
 @api_view(["POST"])
+@permission_classes([AllowAny])
 def plan_route(request):
+    """Routes and fixed fares. Open to visitors: the account is only asked for just before payment."""
+    if _visitor_over_limit(request, "plan", 12):
+        return Response({"detail": "Too many searches. Please wait a moment."}, status=429)
     return service.forward("POST", BASE + "/routes/plan/", json=request.data)
 
 

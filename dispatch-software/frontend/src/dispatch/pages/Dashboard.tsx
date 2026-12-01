@@ -1,10 +1,10 @@
-/* Command centre: headline numbers with drill-downs, demand charts, allocation queue, activity. */
+/* Overview: headline numbers with drill-downs, demand charts, allocation queue, activity. */
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ArrowUpRight, CalendarPlus, MapPin, Zap } from 'lucide-react'
 import { Empty, Loading, Spinner, StatusPill, useLoad, useToast } from '../../components/ui'
 import { api } from '../../lib/api'
-import { dateTime, money, number, relative } from '../../lib/format'
+import { dateTime, initials, money, number, relative } from '../../lib/format'
 import { BarChart, BarList, KpiTile, PageHeader } from '../kit'
 import { useLive } from '../live'
 
@@ -16,6 +16,7 @@ interface Brief {
   status?: string
   at?: string
   fare?: number
+  message?: number
 }
 
 interface Kpi {
@@ -40,6 +41,8 @@ interface DashboardData {
   by_class: Split[]
   top_drivers: { name: string; jobs: number; revenue: number }[]
   recent: Brief[]
+  allocations: { reference: string; passenger: string; at: string; journey: string; driver: string; vehicle: string; status: string; status_label: string; accepted: boolean }[]
+  allocated_total: number
   generated_at: string
 }
 
@@ -50,15 +53,15 @@ export const bookingLink = (reference: string, status?: string) =>
 export default function Dashboard() {
   const navigate = useNavigate()
   const toast = useToast()
-  const { bookingVersion, connected } = useLive()
+  const { bookingVersion, connected, inboxVersion } = useLive()
   const { data, loading, error, reload } = useLoad(() => api<DashboardData>('/api/dispatch/dashboard/'), [])
   const [openKpi, setOpenKpi] = useState<string | null>(null)
   const [measure, setMeasure] = useState<'bookings' | 'revenue'>('bookings')
   const [allocating, setAllocating] = useState('')
 
   useEffect(() => {
-    if (bookingVersion) reload()
-  }, [bookingVersion, reload])
+    if (bookingVersion || inboxVersion) reload()
+  }, [bookingVersion, inboxVersion, reload])
   useEffect(() => {
     const timer = window.setInterval(reload, 30000)
     return () => window.clearInterval(timer)
@@ -70,7 +73,7 @@ export default function Dashboard() {
     return () => document.removeEventListener('mousedown', close)
   }, [openKpi])
 
-  if (loading && !data) return <Loading label="Loading the command centre…" />
+  if (loading && !data) return <Loading label="Loading the overview…" />
   if (error && !data) return <div className="alert bad">{error} <button className="link" onClick={reload}>Try again</button></div>
   if (!data) return null
   const cur = data.currency
@@ -95,8 +98,8 @@ export default function Dashboard() {
 
   return (
     <div className="stack loose">
-      <PageHeader title="Command centre"
-        subtitle={<>Live picture of bookings, fleet and money. Updated {relative(data.generated_at)} · <span className={connected ? 'dash-live on' : 'dash-live'}>{connected ? 'live feed connected' : 'live feed reconnecting'}</span></>}
+      <PageHeader title="Overview"
+        subtitle={<>Today's bookings, who is driving what, and new requests. Updated {relative(data.generated_at)} · <span className={connected ? 'dash-live on' : 'dash-live'}>{connected ? 'live feed connected' : 'live feed reconnecting'}</span></>}
         actions={
           <>
             <Link className="btn" to="/dispatch/map"><MapPin size={16} /> Live map</Link>
@@ -113,9 +116,9 @@ export default function Dashboard() {
             items={k.items.map((it) => ({
               title: it.reference ? `${it.reference} · ${it.title}` : it.title,
               subtitle: it.subtitle,
-              value: k.key === 'revenue' || k.key === 'invoices' ? money(it.value, cur) : it.value,
+              value: k.key === 'revenue' ? money(it.value, cur) : it.value,
               status: k.key === 'revenue' ? undefined : it.status,
-              onClick: () => navigate(it.reference ? bookingLink(it.reference, it.status) : k.link),
+              onClick: () => navigate(it.message ? `/dispatch/inbox?m=${it.message}` : it.reference ? bookingLink(it.reference, it.status) : k.link),
             }))} />
         ))}
       </div>
@@ -135,7 +138,7 @@ export default function Dashboard() {
             </div>
           </div>
           <div className="card-body">
-            <BarChart height={220}
+            <BarChart height={306}
               data={data.daily.map((d) => ({ label: dayLabel(d.date), title: dayTitle(d.date), value: d[measure] }))}
               format={(n) => (measure === 'revenue' ? money(n, cur, 0) : number(n))}
               onSelect={(_, i) => navigate(`/dispatch/cleared?date_from=${data.daily[i].date}&date_to=${data.daily[i].date}`)} />
@@ -163,7 +166,7 @@ export default function Dashboard() {
                     </div>
                     <div className="small truncate">{b.title} · <span className="muted">{b.subtitle}</span></div>
                   </div>
-                  <button className="btn sm primary" disabled={!!allocating}
+                  <button className="btn sm" disabled={!!allocating}
                     onClick={(e) => {
                       e.stopPropagation()
                       autoAllocate(b.reference!)
@@ -175,6 +178,48 @@ export default function Dashboard() {
             </div>
           )}
         </div>
+      </div>
+
+      <div className="card">
+        <div className="card-head">
+          <div>
+            <h3>Who is driving what</h3>
+            <div className="small muted">{data.allocated_total ? `${data.allocated_total} bookings have a driver · soonest pickup first` : 'No booking has a driver right now'}</div>
+          </div>
+          <Link to="/dispatch/bookings" className="link small row" style={{ gap: 4 }}>All live bookings <ArrowUpRight size={14} /></Link>
+        </div>
+        {data.allocations.length === 0 ? (
+          <Empty title="No allocations yet" hint="Allocate a driver from the queue above and the pairing shows here." />
+        ) : (
+          <div className="table-wrap">
+            <table className="table">
+              <thead><tr><th>Driver</th><th>Booking</th><th>Passenger</th><th>Journey</th><th>Pickup time</th><th>Status</th></tr></thead>
+              <tbody>
+                {data.allocations.map((a) => (
+                  <tr key={a.reference} className="clickable" onClick={() => navigate(bookingLink(a.reference, a.status))}>
+                    <td>
+                      <span className="alloc-driver">
+                        <span className="alloc-avatar">{initials(a.driver)}</span>
+                        <span style={{ minWidth: 0 }}>
+                          <span className="strong truncate" style={{ display: 'block' }}>{a.driver}</span>
+                          <span className="small muted truncate" style={{ display: 'block' }}>{a.vehicle}</span>
+                        </span>
+                      </span>
+                    </td>
+                    <td className="mono strong">{a.reference}</td>
+                    <td>{a.passenger}</td>
+                    <td>{a.journey}</td>
+                    <td className="nowrap">{dateTime(a.at)} <span className="small muted">· {relative(a.at)}</span></td>
+                    <td>
+                      <StatusPill status={a.status} label={a.status_label} />
+                      {a.status === 'allocated' && <span className="small muted" style={{ display: 'block', marginTop: 2 }}>{a.accepted ? 'Accepted by driver' : 'Waiting for driver to accept'}</span>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
       <div className="grid c3">

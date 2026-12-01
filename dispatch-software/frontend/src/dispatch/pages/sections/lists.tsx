@@ -7,6 +7,7 @@ import { api } from '../../../lib/api'
 import { date, dateTime, humanize, money, shortAddress } from '../../../lib/format'
 import { useSession } from '../../../lib/session'
 import type { Booking, Row } from '../../../lib/types'
+import DriverTools from './driver-tools'
 import ResourcePage from './ResourcePage'
 import type { Ctx, FormField, ResourceConfig } from './ResourcePage'
 import { daysUntil, num, Stars, sum, today } from './shared'
@@ -21,20 +22,21 @@ const soon = (value: string | null, days = 30) => {
 const VEHICLE_CLASSES = opts('executive', 'luxury', 'suv', 'mpv')
 
 // ── Drivers ───────────────────────────────────────────────────────────
+// Adding a driver asks only for the essentials; the rest can be filled in later with Edit.
 const driverForm: FormField[] = [
   { key: 'name', label: 'Full name', required: true },
-  { key: 'phone', label: 'Mobile', required: true },
-  { key: 'email', label: 'Email', type: 'email' },
-  { key: 'status', label: 'Status', type: 'select', choices: opts('available', 'off_duty', 'suspended'), required: true, default: 'available' },
+  { key: 'phone', label: 'Mobile', required: true, hint: 'The driver signs in to the phone app with this number.' },
   { key: 'vehicle', label: 'Vehicle', type: 'fk', resource: 'vehicles', optionLabel: (v) => `${v.registration} · ${v.make} ${v.model}` },
-  { key: 'languages', label: 'Languages', default: 'English' },
+  { key: 'email', label: 'Email', type: 'email' },
   { key: 'pco_licence_no', label: 'PCO licence number' },
   { key: 'pco_expiry', label: 'PCO licence expiry', type: 'date' },
-  { key: 'dvla_licence_no', label: 'DVLA licence number' },
-  { key: 'dvla_expiry', label: 'DVLA licence expiry', type: 'date' },
-  { key: 'dbs_check_date', label: 'DBS check date', type: 'date' },
-  { key: 'commission_pct', label: 'Commission %', type: 'number', default: 20 },
-  { key: 'joined_on', label: 'Joined on', type: 'date', default: today },
+  { key: 'status', label: 'Status', type: 'select', choices: opts('available', 'off_duty', 'suspended'), required: true, default: 'available', editOnly: true },
+  { key: 'languages', label: 'Languages', default: 'English', editOnly: true },
+  { key: 'dvla_licence_no', label: 'DVLA licence number', editOnly: true },
+  { key: 'dvla_expiry', label: 'DVLA licence expiry', type: 'date', editOnly: true },
+  { key: 'dbs_check_date', label: 'DBS check date', type: 'date', editOnly: true },
+  { key: 'commission_pct', label: 'Commission %', type: 'number', default: 20, editOnly: true },
+  { key: 'joined_on', label: 'Joined on', type: 'date', default: today, editOnly: true },
 ]
 
 const drivers: ResourceConfig = {
@@ -57,7 +59,12 @@ const drivers: ResourceConfig = {
   ],
   chips: [{ field: 'status', values: ['available', 'on_job', 'off_duty', 'suspended'] }],
   hideKeys: ['partner', 'lat', 'lng', 'vehicle'], detailLabels: { vehicle: 'Vehicle' },
-  detail: (r) => <div className="row wrap"><span className="pill navy plain">{r.vehicle_label || 'No vehicle assigned'}</span><span className="pill plain">{r.languages}</span></div>,
+  detail: (r) => (
+    <div className="stack">
+      <div className="row wrap"><span className="pill navy plain">{r.vehicle_label || 'No vehicle assigned'}</span><span className="pill plain">{r.languages}</span></div>
+      <DriverTools driver={r} />
+    </div>
+  ),
   form: driverForm,
   actions: [
     { label: 'Set off duty', when: is('status', 'available'), patch: () => ({ status: 'off_duty' }) },
@@ -170,7 +177,7 @@ const documents: ResourceConfig = {
   chips: [{ field: 'status', values: ['expired', 'expiring', 'valid'] }, { field: 'holder_type', label: 'Holder' }],
   detailLabels: { notes: 'Details' },
   rowTone: (r) => (r.status === 'expired' ? 'bad' : r.status === 'expiring' ? 'warn' : ''),
-  note: <>Renew a document by editing the driver in <Link className="link" to="/dispatch/drivers/roster">Driver Roster</Link> or the vehicle in <Link className="link" to="/dispatch/drivers/vehicles">Vehicles</Link>.</>,
+  note: <>Scanned copies are attached to each driver: open the driver in Driver Roster to add or view the files. Renew a date by editing the driver in <Link className="link" to="/dispatch/drivers/roster">Driver Roster</Link> or the vehicle in <Link className="link" to="/dispatch/drivers/vehicles">Vehicles</Link>.</>,
 }
 
 // ── Clients ───────────────────────────────────────────────────────────
@@ -229,6 +236,15 @@ const clients: ResourceConfig = {
   ],
   hideKeys: ['id_verified'], detailLabels: { id_type_label: 'ID type' },
   detail: (r) => <ClientBookings client={r} />,
+  create: {
+    url: '/api/dispatch/clients/',
+    hint: 'Three details are enough. The client can set a password later from the booking site with "Forgot password".',
+    fields: [
+      { key: 'name', label: 'Full name', required: true },
+      { key: 'phone', label: 'Mobile', required: true },
+      { key: 'email', label: 'Email', type: 'email', required: true },
+    ],
+  },
 }
 
 const corporate: ResourceConfig = {

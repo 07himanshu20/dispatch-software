@@ -53,6 +53,24 @@ CORPORATES = [("Halcyon Capital Partners", "Rebecca Stone"), ("Northbridge Legal
               ("Kestrel Aviation Services", "Ingrid Solberg")]
 
 
+DRIVER_PIN = "2468"  # every demo driver signs in to the phone app with their mobile number and this PIN
+INBOUND = [
+    ("whatsapp", "Charlotte Hughes", "+44 7700 900412", "",
+     "Hi, can I book a car for tomorrow morning please? Pick up from The Savoy, Strand at 7:15am going to Heathrow "
+     "Terminal 5. 2 of us with 3 large suitcases. Flight is BA117. Thanks, Charlotte"),
+    ("email", "James Whitfield", "james.whitfield@northbridge-capital.example", "Car for Friday - board dinner",
+     "Good afternoon,\n\nPlease arrange a chauffeur for our chairman this Friday.\n\nPickup: 30 St Mary Axe, London EC3A 8BF\n"
+     "Drop-off: The Dorchester, Park Lane, London\nTime: 18:30\nPassengers: 3\nAn S-Class if you have one. He prefers a quiet "
+     "ride, no radio.\n\nPassenger: Sir Alan Reeve, mobile 07700 900388\n\nKind regards,\nJames Whitfield\nEA to the Chairman"),
+    ("whatsapp", "Priya Nair", "+44 7700 900467", "",
+     "Hello! Need an MPV from Gatwick North Terminal to Canary Wharf on 14 Dec, landing 16:40 on EK15. "
+     "6 passengers, one child seat please. How much would that be?"),
+    ("email", "Tom Becker", "tom.becker@example.com", "Airport run next week",
+     "Hi team, could you take me from 221B Baker Street to London City Airport next Tuesday at 05:45? Just me and a cabin bag. "
+     "My number is +44 7700 900431. Cheers, Tom"),
+]
+
+
 class Command(BaseCommand):
     help = "Load demo data for the client portal, the dispatch dashboard and the Open API."
 
@@ -64,6 +82,7 @@ class Command(BaseCommand):
             call_command("flush", interactive=False, verbosity=0)
             cache.clear()
         elif m.Driver.objects.exists():
+            self.extras()  # newer demo pieces are topped up without touching what is already there
             self.stdout.write("Demo data already present. Use --reset to reload.")
             return
         self.rnd = random.Random(11)
@@ -76,9 +95,28 @@ class Command(BaseCommand):
         self.crm_and_helpdesk()
         cache.clear()
         api_key = self.open_api()
+        self.extras()
         self.stdout.write(self.style.SUCCESS(
             f"\nDemo data loaded.\n  Client portal : {CUSTOMER[0]} / {CUSTOMER[1]}\n"
             f"  Dispatch desk : {STAFF[0]} / {STAFF[1]}\n  Open API key  : {api_key}\n"))
+
+    def extras(self):
+        """Driver app PINs and sample WhatsApp / email messages. Only adds what is missing."""
+        from django.contrib.auth.hashers import make_password
+
+        from partners.models import Partner, Plan
+
+        hashed = make_password(DRIVER_PIN)
+        m.Driver.objects.filter(partner__isnull=True, pin="").update(pin=hashed)
+        if not Partner.objects.filter(is_house=True).exists() and Plan.objects.exists():
+            Partner.objects.create(name="Meridian Chauffeurs (this desk)", kind="operator", contact_name="Dispatch desk",
+                                   email=STAFF[0], plan=Plan.objects.order_by("-sort_order").first(), status="active",
+                                   is_house=True)
+        if not m.InboundMessage.objects.exists():
+            for channel, name, contact, subject, body in INBOUND:
+                m.InboundMessage.objects.create(channel=channel, sender_name=name, sender_contact=contact,
+                                                subject=subject, body=body)
+        cache.clear()
 
     def day(self, back_min, back_max):
         return self.today - timedelta(days=self.rnd.randint(back_min, back_max))

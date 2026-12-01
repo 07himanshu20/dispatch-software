@@ -48,6 +48,8 @@ export interface FormField {
   default?: unknown | (() => unknown)
   /** Only offered when creating. */
   createOnly?: boolean
+  /** Left out of the short "new" form; offered when editing. */
+  editOnly?: boolean
 }
 
 export interface Action {
@@ -99,6 +101,8 @@ export interface ResourceConfig {
   /** Extra content between the KPI tiles and the table. */
   above?: (ctx: Ctx) => ReactNode
   searchPlaceholder?: string
+  /** A short "add" form for screens whose rows come from `endpoint` (which is otherwise read-only). */
+  create?: { url: string; fields: FormField[]; hint?: string }
 }
 
 export default function ResourcePage({ config }: { config: ResourceConfig }) {
@@ -121,6 +125,7 @@ export default function ResourcePage({ config }: { config: ResourceConfig }) {
   const [asking, setAsking] = useState<{ row: Row; action: Action } | null>(null)
   const [removing, setRemoving] = useState<Row | null>(null)
   const [busy, setBusy] = useState(false)
+  const [adding, setAdding] = useState(false)
 
   const all = useMemo(() => {
     const rows = data ?? []
@@ -229,6 +234,7 @@ export default function ResourcePage({ config }: { config: ResourceConfig }) {
         actions={<>
           <button className="btn" onClick={exportCsv} disabled={!visible.length}><Download size={15} /> Export CSV</button>
           {editable && <button className="btn primary" onClick={() => setEditing('new')}><Plus size={16} /> New {config.noun}</button>}
+          {!editable && config.create && <button className="btn primary" onClick={() => setAdding(true)}><Plus size={16} /> New {config.noun}</button>}
         </>} />
 
       {config.note && <div className="alert info">{config.note}</div>}
@@ -337,6 +343,17 @@ export default function ResourcePage({ config }: { config: ResourceConfig }) {
         )}
       </div>
 
+      {adding && config.create && (
+        <FormModal url={config.create.url} noun={config.noun} fields={config.create.fields} row={null} hint={config.create.hint}
+          onClose={() => setAdding(false)}
+          onSaved={(saved) => {
+            setAdding(false)
+            toast(`${config.noun[0].toUpperCase()}${config.noun.slice(1)} added`, 'ok')
+            reload()
+            if (saved?.id) setOpenId(saved.id)
+          }} />
+      )}
+
       {editing && writeUrl && config.form && (
         <FormModal url={writeUrl} noun={config.noun} fields={config.form} row={editing === 'new' ? null : editing} fixed={config.filters}
           onClose={() => setEditing(null)}
@@ -398,12 +415,13 @@ interface FormProps {
   row: Row | null
   /** Fixed filter values of the screen, applied to new records (e.g. archived=false). */
   fixed?: Record<string, string>
+  hint?: string
   onClose: () => void
   onSaved: (saved: Row | null) => void
 }
 
-export function FormModal({ url, noun, fields, row, fixed, onClose, onSaved }: FormProps) {
-  const shown = fields.filter((f) => !(f.createOnly && row))
+export function FormModal({ url, noun, fields, row, fixed, hint, onClose, onSaved }: FormProps) {
+  const shown = fields.filter((f) => !(f.createOnly && row) && !(f.editOnly && !row))
   const [values, setValues] = useState<Record<string, any>>(() => {
     const init: Record<string, any> = {}
     for (const f of shown) {
@@ -476,6 +494,7 @@ export function FormModal({ url, noun, fields, row, fixed, onClose, onSaved }: F
       </>}>
       <form id="resource-form" onSubmit={submit} className="stack">
         {message && <div className="alert bad">{message}</div>}
+        {hint && <p className="muted">{hint}</p>}
         <div className="grid c2">
           {shown.map((f) => {
             const wide = f.type === 'textarea'

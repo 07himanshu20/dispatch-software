@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { CalendarPlus, ChevronDown, ClipboardList, Home as HomeIcon, LogOut, MapPinned, UserRound } from 'lucide-react'
 import { useClickOutside } from '../components/ui'
 import { initials } from '../lib/format'
@@ -71,10 +71,29 @@ function PortalLayout() {
   )
 }
 
+/** Booking for a visitor who has not signed in: same steps, with log in / sign up asked just before payment. */
+function GuestBooking() {
+  const { user } = useSession()
+  const [signedInAtStart] = useState(!!user && user.role === 'customer')
+  if (signedInAtStart) return <Navigate to="/app/new" replace />
+  return (
+    <div className="portal">
+      {/* No top bar here: the logo sits inside the photo header of the booking steps. */}
+      <main className="portal-main">
+        <NewBookingPage brand={<>
+          <Brand to="/" />
+          {user ? <Link to="/app/bookings" className="wz-head-link">My bookings</Link> : <Link to="/" className="wz-head-link">Back to homepage</Link>}
+        </>} />
+      </main>
+    </div>
+  )
+}
+
 export default function ClientApp() {
   return (
     <Routes>
       <Route path="/" element={<Home />} />
+      <Route path="/book" element={<GuestBooking />} />
       <Route path="/login" element={<Login />} />
       <Route path="/signup" element={<Signup />} />
       <Route path="/forgot" element={<Forgot />} />

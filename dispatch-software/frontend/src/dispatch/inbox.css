@@ -1,0 +1,74 @@
+/* Inbox (WhatsApp / email booking capture) and the small sidebar additions that go with it.
+   Colours come from the shared tokens in styles/base.css, so a palette change applies here too. */
+
+/* ── Sidebar: unread count, and the folded "More tools" group ───────── */
+.dx-nav-count { min-width: 24px; height: 22px; padding: 0 7px; border-radius: 6px; background: rgba(255, 255, 255, 0.12); color: #fff; font-size: 12px; font-weight: 600; display: inline-grid; place-items: center; font-variant-numeric: tabular-nums; }
+.dx-nav-toggle { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: none; text-align: left; cursor: pointer; margin-top: 6px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.dx-nav-toggle:hover { color: #fff; }
+.dx-nav-toggle-n { font-size: 10.5px; padding: 1px 6px; border-radius: 8px; background: rgba(255, 255, 255, 0.1); letter-spacing: 0; }
+.dx-nav-more.open > .dx-nav-toggle .dx-nav-chev { transform: rotate(180deg); }
+
+/* ── Channel badge ──────────────────────────────────────────────────── */
+.ib-chan { width: 30px; height: 30px; flex-shrink: 0; border-radius: 50%; display: inline-grid; place-items: center; background: var(--ok-bg); color: var(--ok); }
+.ib-chan.email { background: var(--info-bg); color: var(--info); }
+
+/* ── Layout: list on the left, the open message on the right ─────────── */
+.ib { display: grid; grid-template-columns: minmax(280px, 360px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.ib-list { overflow: hidden; }
+.ib-tabs { display: flex; border-bottom: 1px solid var(--line); }
+.ib-tabs button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 13px 8px; border: 0; background: none; font-weight: 600; font-size: 13px; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
+.ib-tabs button.on { color: var(--ink); border-bottom-color: var(--accent); }
+.ib-tab-n { min-width: 20px; padding: 1px 6px; border-radius: 9px; background: var(--line-2); font-size: 11.5px; color: var(--ink-2); }
+.ib-rows { max-height: calc(calc(100vh / var(--zoom)) - 270px); min-height: 240px; overflow-y: auto; }
+.ib-row { display: flex; gap: 12px; align-items: flex-start; width: 100%; padding: 14px 16px; border: 0; border-bottom: 1px solid var(--line-2); background: none; text-align: left; }
+.ib-row:last-child { border-bottom: 0; }
+.ib-row:hover { background: var(--surface-2); }
+.ib-row.on { background: var(--surface-2); box-shadow: inset 3px 0 0 var(--accent); }
+.ib-preview { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 2px; }
+
+.ib-blank { display: grid; place-items: center; gap: 8px; text-align: center; padding: 64px 28px; color: var(--muted); }
+.ib-blank h3 { color: var(--ink); }
+.ib-blank p { max-width: 420px; }
+
+.ib-pair { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: 16px; align-items: start; }
+.ib-bubble { white-space: pre-wrap; overflow-wrap: anywhere; padding: 14px 16px; border-radius: 4px 14px 14px 14px; background: var(--ok-bg); border: 1px solid var(--line); line-height: 1.55; max-height: 420px; overflow-y: auto; }
+.ib-bubble.email { background: var(--surface-2); border-radius: var(--radius-sm); }
+
+/* ── The booking card ───────────────────────────────────────────────── */
+.ib-summary { margin: 0; display: grid; }
+.ib-line { display: grid; grid-template-columns: 22px 92px minmax(0, 1fr); gap: 10px; align-items: start; padding: 11px 0; border-bottom: 1px solid var(--line-2); }
+.ib-line:last-child { border-bottom: 0; }
+.ib-line-icon { color: var(--muted); display: inline-flex; margin-top: 2px; }
+.ib-line dt { font-size: 12.5px; color: var(--muted); font-weight: 600; margin-top: 1px; }
+.ib-line dd { margin: 0; font-weight: 550; overflow-wrap: anywhere; }
+.ib-line.missing .ib-line-icon { color: var(--warn); }
+.ib-need { color: var(--warn); font-weight: 600; }
+.ib-foot { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 14px 20px; border-top: 1px solid var(--line-2); background: var(--surface-2); border-radius: 0 0 var(--radius) var(--radius); }
+.ib-done { display: grid; place-items: center; gap: 8px; text-align: center; padding: 40px 20px; }
+.ib-done > svg { color: var(--ok); }
+
+/* ── Dashboard: who is driving what ─────────────────────────────────── */
+.alloc-driver { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.alloc-avatar { width: 30px; height: 30px; flex-shrink: 0; border-radius: 50%; background: var(--navy-900); color: #fff; display: grid; place-items: center; font-size: 11.5px; font-weight: 700; }
+
+/* ── Driver roster: documents and phone-app access ──────────────────── */
+.dtools { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.dtools-box { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); padding: 16px; display: grid; gap: 12px; }
+.dtools-doc { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line-2); }
+.dtools-doc:first-of-type { border-top: 0; padding-top: 0; }
+.dtools-doc-icon { width: 34px; height: 34px; border-radius: 9px; background: var(--line-2); color: var(--ink-2); display: grid; place-items: center; flex-shrink: 0; }
+.dtools-upload { display: grid; grid-template-columns: minmax(0, 1fr) 150px; gap: 10px; align-items: end; padding-top: 12px; border-top: 1px dashed var(--line); }
+.dtools-upload .dtools-file { grid-column: 1 / -1; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.dtools-upload input[type='file'] { font-size: 13px; max-width: 100%; }
+
+@media (max-width: 1280px) { .ib-pair { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 900px) {
+  .ib { grid-template-columns: minmax(0, 1fr); }
+  .ib-rows { max-height: 320px; min-height: 0; }
+  .dtools { grid-template-columns: minmax(0, 1fr); }
+  .ib-line { grid-template-columns: 22px 78px minmax(0, 1fr); }
+}
+
+/* Demo stand-ins for the WhatsApp / email connection */
+.ib-demo-tag { font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; padding: 2px 6px; border-radius: 4px; background: var(--accent-50); color: var(--accent); }
+.ib-demo-note { margin-top: -6px; }

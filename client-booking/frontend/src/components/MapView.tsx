@@ -108,7 +108,7 @@ export default function MapView({ routes = [], markers = [], onSelectRoute, fitK
       if (r.geometry.length < 2) continue
       if (r.selected && !r.dashed) L.polyline(r.geometry, { color: '#ffffff', weight: 9, opacity: 0.9, interactive: false }).addTo(layer)
       const line = L.polyline(r.geometry, {
-        color: r.dashed ? '#1f3563' : r.selected ? '#b3202c' : '#7c89a3',
+        color: r.dashed ? '#8a6a32' : r.selected ? '#0f1a33' : '#8a94a8',
         weight: r.dashed ? 4 : r.selected ? 5 : 4,
         opacity: r.selected || r.dashed ? 0.95 : 0.7,
         dashArray: r.dashed ? '6 8' : undefined,

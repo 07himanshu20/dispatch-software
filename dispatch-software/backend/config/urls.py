@@ -4,6 +4,7 @@ from drf_spectacular.views import SpectacularAPIView, SpectacularRedocView, Spec
 from accounts import views as auth
 from bookings import internal
 from bookings import views as desk
+from ops import driver_app, inbox
 from ops import views as ops
 from ops.resources import ResourceView
 from partners import api as v1
@@ -36,6 +37,14 @@ urlpatterns = [
     path("api/dispatch/open-api/usage/", ops.partner_usage),
     path("api/dispatch/open-api/partners/<int:pk>/keys/", ops.partner_key_create),
     path("api/dispatch/open-api/keys/<int:pk>/revoke/", ops.partner_key_revoke),
+    path("api/dispatch/inbox/", inbox.inbox),
+    path("api/dispatch/inbox/<int:pk>/", inbox.inbox_detail),
+    path("api/dispatch/inbox/<int:pk>/parse/", inbox.inbox_parse),
+    path("api/dispatch/inbox/<int:pk>/convert/", inbox.inbox_convert),
+    path("api/dispatch/inbox/<int:pk>/dismiss/", inbox.inbox_dismiss),
+    path("api/dispatch/drivers/<int:driver_id>/documents/", driver_app.staff_documents),
+    path("api/dispatch/drivers/<int:driver_id>/pin/", driver_app.staff_pin),
+    path("api/dispatch/driver-documents/<int:pk>/", driver_app.staff_document),
     path("api/dispatch/r/<str:name>/", ResourceView.as_view()),
     path("api/dispatch/r/<str:name>/<int:pk>/", ResourceView.as_view()),
     # ── Dispatch Open API v1 (subscription product) ──────────────────
@@ -52,6 +61,15 @@ urlpatterns = [
     path("v1/drivers", v1.DriversView.as_view()),
     path("v1/drivers/<int:driver_id>", v1.DriverView.as_view()),
     path("v1/assistant/chat", v1.AssistantView.as_view()),
+    path("v1/inbound/messages", v1.InboundMessagesView.as_view()),
+    # ── Driver phone app ─────────────────────────────────────────────
+    path("api/driver/login/", driver_app.login),
+    path("api/driver/me/", driver_app.me),
+    path("api/driver/jobs/", driver_app.jobs),
+    path("api/driver/jobs/<str:reference>/<str:action>/", driver_app.job_action),
+    path("api/driver/status/", driver_app.duty),
+    path("api/driver/documents/", driver_app.documents),
+    path("api/driver/documents/<int:pk>/file/", driver_app.document_file),
     # ── Internal REST API: only the client booking app may call these ─
     path("internal/v1/meta/", internal.meta),
     path("internal/v1/places/", internal.places),

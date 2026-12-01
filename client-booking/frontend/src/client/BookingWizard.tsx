@@ -15,6 +15,7 @@ import { api, ApiError } from '../lib/api'
 import { km, minutes, money, shortAddress } from '../lib/format'
 import type { Booking, Meta, Place, RoutePlan, User } from '../lib/types'
 import './wizard.css'
+import { Login, Signup } from './Auth'
 
 export interface BookingNotifications {
   demo: boolean
@@ -23,12 +24,16 @@ export interface BookingNotifications {
 }
 
 interface Props {
-  user: User
+  /** Null while a visitor has not signed in yet: they are asked to just before payment. */
+  user: User | null
+  /** Logo row shown inside the photo header, for pages that have no top bar of their own. */
+  brand?: ReactNode
   onCreated: (booking: Booking, notifications?: BookingNotifications) => void
 }
 
-const STEPS = ['Journey', 'Route', 'Vehicle', 'Preferences', 'Payment'] as const
-const TITLES = [
+const BASE_STEPS = ['Journey', 'Route', 'Vehicle', 'Preferences', 'Payment']
+const ACCOUNT_TITLE = ['Your details', 'Log in or create an account so we can confirm the booking and keep you updated.']
+const BASE_TITLES = [
   ['Where may we take you?', 'Tell us the journey. Your fare is fixed and shown before you confirm.'],
   ['Choose your route', 'Pick the way you would like to travel, or describe it in your own words.'],
   ['Select your vehicle', 'Every vehicle comes with a professional chauffeur. Prices are for the whole car.'],
@@ -48,25 +53,48 @@ const dateInput = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pa
 const timeInput = (d: Date) => `${pad(d.getHours())}:${pad(Math.floor(d.getMinutes() / 5) * 5)}`
 const placeName = (p: Place) => p.name || shortAddress(p.label)
 
-/** Step-by-step booking: journey → route → vehicle → preferences → payment. One step is on screen at a time. */
-export default function BookingWizard({ user, onCreated }: Props) {
+export interface JourneyDraft { pickup: Place | null; dropoff: Place | null; day?: string; clock?: string }
+const DRAFT_KEY = 'meridian.journey-draft'
+/** The homepage booking box hands its answers to the wizard through the browser's session storage. */
+export function saveDraft(draft: JourneyDraft) {
+  try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft)) } catch { /* private window: the wizard simply starts empty */ }
+}
+function takeDraft(): JourneyDraft | null {
+  try {
+    const raw = sessionStorage.getItem(DRAFT_KEY)
+    if (!raw) return null
+    sessionStorage.removeItem(DRAFT_KEY)
+    return JSON.parse(raw) as JourneyDraft
+  } catch { return null }
+}
+
+/** Step-by-step booking: journey → route → vehicle → preferences → (account, for visitors) → payment. One step is on screen at a time. */
+export default function BookingWizard({ user, onCreated, brand }: Props) {
   const { data: meta } = useLoad<Meta>(() => api('/api/meta/', { anonymous: true }))
   const [step, setStep] = useState(0)
   const [reached, setReached] = useState(0) // furthest step unlocked so far
+  // A visitor who starts without an account gets one extra step, just before payment.
+  const [needsAccount] = useState(!user)
+  const ACCOUNT = needsAccount ? 4 : -1
+  const PAY = needsAccount ? 5 : 4
+  const STEPS = needsAccount ? [...BASE_STEPS.slice(0, 4), 'Account', 'Payment'] : BASE_STEPS
+  const TITLES = needsAccount ? [...BASE_TITLES.slice(0, 4), ACCOUNT_TITLE, BASE_TITLES[4]] : BASE_TITLES
+  const [accountMode, setAccountMode] = useState<'login' | 'signup'>('signup')
 
   // Step 1 — journey
   const [who, setWho] = useState<'me' | 'other'>('me')
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
   const [email, setEmail] = useState('')
-  const [pickup, setPickup] = useState<Place | null>(null)
-  const [dropoff, setDropoff] = useState<Place | null>(null)
+  const [draft] = useState(takeDraft) // journey started in the homepage booking box, if any
+  const [pickup, setPickup] = useState<Place | null>(draft?.pickup ?? null)
+  const [dropoff, setDropoff] = useState<Place | null>(draft?.dropoff ?? null)
   const [via, setVia] = useState<Place | null>(null)
   const [showVia, setShowVia] = useState(false)
-  const [kind, setKind] = useState<'now' | 'scheduled'>('now')
+  const [kind, setKind] = useState<'now' | 'scheduled'>(draft?.day ? 'scheduled' : 'now')
   const soon = useMemo(() => new Date(Date.now() + 2 * 3600 * 1000), [])
-  const [day, setDay] = useState(() => dateInput(soon))
-  const [clock, setClock] = useState(() => timeInput(soon))
+  const [day, setDay] = useState(() => draft?.day || dateInput(soon))
+  const [clock, setClock] = useState(() => draft?.clock || timeInput(soon))
   // Step 2 — route
   const [plan, setPlan] = useState<RoutePlan | null>(null)
   const [routeIndex, setRouteIndex] = useState(0)
@@ -150,7 +178,7 @@ export default function BookingWizard({ user, onCreated }: Props) {
     if (who === 'other') {
       if (!name.trim()) errs.passenger_name = 'Enter the passenger name.'
       if (!PHONE.test(phone.trim())) errs.passenger_phone = 'Enter a valid mobile number.'
-    } else if (!PHONE.test(user.phone.trim())) errs.me = 'Your profile has no valid mobile number. Please add one in My profile.'
+    } else if (user && !PHONE.test(user.phone.trim())) errs.me = 'Your profile has no valid mobile number. Please add one in My profile.'
     if (!pickup) errs.pickup = 'Choose a pickup address from the suggestions.'
     if (!dropoff) errs.dropoff = 'Choose a drop-off address from the suggestions.'
     if (showVia && !via) errs.via = 'Choose the stop from the suggestions, or remove it.'
@@ -186,7 +214,7 @@ export default function BookingWizard({ user, onCreated }: Props) {
     } else if (!bank) errs.bank = 'Choose your bank.'
     setErrors(errs)
     setFormError('')
-    if (Object.keys(errs).length || !pickup || !dropoff) return
+    if (Object.keys(errs).length || !pickup || !dropoff || !user) return
     setSaving(true)
     try {
       // Card and bank details are for the demo screen only: they are never sent to the server.
@@ -240,7 +268,8 @@ export default function BookingWizard({ user, onCreated }: Props) {
   return (
     <div className="wz">
       {/* ── Progress ─────────────────────────────────────────────── */}
-      <header className="wz-head">
+      <header className="wz-head on-dark">
+        {brand && <div className="wz-head-brand">{brand}</div>}
         <div className="wz-head-top">
           <div>
             <div className="wz-eyebrow">Step {step + 1} of {STEPS.length}</div>
@@ -278,14 +307,24 @@ export default function BookingWizard({ user, onCreated }: Props) {
               <div className="wz-swap">
                 {who === 'me' ? (
                   <div className="wz-pane from-left" key="me">
-                    <div className="wz-me">
-                      <span className="av">{user.name.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()}</span>
-                      <span className="grow">
-                        <b>{user.name}</b>
-                        <span>{user.phone || 'No mobile number on your profile'} · {user.email}</span>
-                      </span>
-                      <span className="tag"><ShieldCheck size={13} /> Your account details</span>
-                    </div>
+                    {user ? (
+                      <div className="wz-me">
+                        <span className="av">{user.name.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()}</span>
+                        <span className="grow">
+                          <b>{user.name}</b>
+                          <span>{user.phone || 'No mobile number on your profile'} · {user.email}</span>
+                        </span>
+                        <span className="tag"><ShieldCheck size={13} /> Your account details</span>
+                      </div>
+                    ) : (
+                      <div className="wz-me">
+                        <span className="av"><UserRound size={20} /></span>
+                        <span className="grow">
+                          <b>You are the passenger</b>
+                          <span>No details needed yet. We ask for your name and mobile just before payment.</span>
+                        </span>
+                      </div>
+                    )}
                     {errors.me && <div className="alert bad" style={{ marginTop: 10 }}>{errors.me} <Link className="link" to="/app/profile">Open My profile</Link></div>}
                   </div>
                 ) : (
@@ -399,7 +438,7 @@ export default function BookingWizard({ user, onCreated }: Props) {
             <div className="wz-cars">
               {classes.map((v) => (
                 <article key={v.key} className={`wz-car ${v.key === vehicle ? 'on' : ''}`}>
-                  <div className="stage"><CarArt kind={v.key} /></div>
+                  <img className="stage" src={`/img/${v.key}.jpg`} alt={`${v.label}: ${v.example}`} loading="lazy" />
                   <div className="info">
                     <h3>{v.label}</h3>
                     <div className="eg">{v.example} or similar</div>
@@ -472,12 +511,42 @@ export default function BookingWizard({ user, onCreated }: Props) {
                 <textarea className="textarea" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500}
                   placeholder="Flight number, door or gate code, help with luggage, a quiet ride…" />
               </Field>
-              {nav(<button type="button" className="wz-cta" onClick={() => go(4)}>Continue to payment <ArrowRight size={17} /></button>)}
+              {nav(<button type="button" className="wz-cta" onClick={() => go(user ? PAY : ACCOUNT)}>{user ? 'Continue to payment' : 'Continue'} <ArrowRight size={17} /></button>)}
             </div>
           )}
 
-          {/* ── 5 · Payment ───────────────────────────────────────── */}
-          {step === 4 && car && route && total !== null && (
+          {/* ── Account (visitors only): log in or sign up, right before payment ── */}
+          {step === ACCOUNT && (
+            <div className="wz-card">
+              {user ? (
+                <>
+                  <div className="wz-me">
+                    <span className="av">{user.name.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()}</span>
+                    <span className="grow">
+                      <b>{user.name}</b>
+                      <span>{user.phone} · {user.email}</span>
+                    </span>
+                    <span className="tag"><ShieldCheck size={13} /> Signed in</span>
+                  </div>
+                  {nav(<button type="button" className="wz-cta" onClick={() => go(PAY)}>Continue to payment <ArrowRight size={17} /></button>)}
+                </>
+              ) : (
+                <>
+                  <div className={`wz-who ${accountMode === 'login' ? 'other' : 'me'}`} role="tablist" aria-label="Account">
+                    <span className="thumb" />
+                    <button type="button" role="tab" aria-selected={accountMode === 'signup'} onClick={() => setAccountMode('signup')}>I am new here</button>
+                    <button type="button" role="tab" aria-selected={accountMode === 'login'} onClick={() => setAccountMode('login')}>I have an account</button>
+                  </div>
+                  <p className="muted">Your journey and fare are saved. This is the last step before payment.</p>
+                  {accountMode === 'login' ? <Login embedded={{ onDone: () => go(PAY) }} /> : <Signup embedded={{ onDone: () => go(PAY) }} />}
+                  <div className="wz-nav"><button type="button" className="wz-back" onClick={() => go(step - 1)}><ArrowLeft size={16} /> Back</button><span /></div>
+                </>
+              )}
+            </div>
+          )}
+
+          {/* ── Payment ───────────────────────────────────────────── */}
+          {step === PAY && user && car && route && total !== null && (
             <div className="wz-card">
               <h3>How would you like to pay?</h3>
               <div className="wz-methods">
@@ -551,7 +620,7 @@ export default function BookingWizard({ user, onCreated }: Props) {
               </ul>
               <dl>
                 <div><dt>When</dt><dd>{whenLabel}</dd></div>
-                <div><dt>Passenger</dt><dd>{who === 'me' ? user.name : name}</dd></div>
+                <div><dt>Passenger</dt><dd>{who === 'me' ? user?.name ?? 'You' : name}</dd></div>
                 {route && <div><dt>Route</dt><dd>{route.label} · {km(route.distance_m)} · {minutes(route.duration_s)}</dd></div>}
                 {car && step > 2 && <div><dt>Vehicle</dt><dd>{car.label}</dd></div>}
                 {step > 3 && <div><dt>Passengers</dt><dd>{guests}</dd></div>}
@@ -570,77 +639,4 @@ export default function BookingWizard({ user, onCreated }: Props) {
       </div>
     </div>
   )
-}
-
-/** Side-profile vehicle illustrations, one per class. */
-function CarArt({ kind }: { kind: string }) {
-  const shape = kind === 'suv' ? SHAPES.suv : kind === 'mpv' ? SHAPES.mpv : SHAPES.saloon
-  const [front, rear] = shape.wheels
-  return (
-    <svg className={`wz-art ${kind}`} viewBox="0 0 240 92" role="img" aria-label={`${kind} vehicle`}>
-      <defs>
-        <linearGradient id={`paint-${kind}`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" className="paint-hi" />
-          <stop offset="0.45" className="paint-mid" />
-          <stop offset="1" className="paint-lo" />
-        </linearGradient>
-        <linearGradient id={`glass-${kind}`} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#e9f0fa" />
-          <stop offset="1" stopColor="#8fa3c2" />
-        </linearGradient>
-        <radialGradient id={`rim-${kind}`}>
-          <stop offset="0.25" stopColor="#f4f6f9" />
-          <stop offset="1" stopColor="#9aa4b4" />
-        </radialGradient>
-      </defs>
-      <ellipse cx="120" cy="84" rx="110" ry="4.5" className="shadow" />
-      <path d={shape.body} fill={`url(#paint-${kind})`} />
-      <path d={shape.sill} className="sill" />
-      {shape.glass.map((d) => <path key={d} d={d} fill={`url(#glass-${kind})`} className="glass" />)}
-      <path d={shape.line} className="trim" />
-      <path d={shape.lamp} className="lamp" />
-      <path d={shape.tail} className="tail" />
-      {[front, rear].map((x) => (
-        <g key={x}>
-          <circle cx={x} cy="68" r="19" className="arch" />
-          <circle cx={x} cy="68" r="16" className="tyre" />
-          <circle cx={x} cy="68" r="10.5" fill={`url(#rim-${kind})`} />
-          {[0, 36, 72, 108, 144].map((deg) => (
-            <line key={deg} x1={x - 9.5} y1="68" x2={x + 9.5} y2="68" className="spoke" transform={`rotate(${deg} ${x} 68)`} />
-          ))}
-          <circle cx={x} cy="68" r="2.6" className="hub" />
-        </g>
-      ))}
-    </svg>
-  )
-}
-
-const SHAPES = {
-  saloon: {
-    body: 'M6 60C6 52 13 49 28 47L60 43C73 31 90 25 112 25L144 25C163 25 177 33 191 45L217 49C228 51 234 55 234 62L234 67C234 70 232 72 228 72L12 72C8 72 6 70 6 67Z',
-    sill: 'M22 68L218 68L216 72L24 72Z',
-    glass: ['M71 43C81 34 93 30 110 30L122 30L122 43Z', 'M128 30L144 30C158 30 169 36 179 44L128 43Z'],
-    line: 'M26 53C90 50 160 50 224 55',
-    lamp: 'M222 52L232 56L232 60L224 58Z',
-    tail: 'M8 55L16 52L16 58L8 60Z',
-    wheels: [58, 188],
-  },
-  suv: {
-    body: 'M6 62L6 46C6 42 9 40 16 39L48 36C58 23 72 15 92 15L174 15C187 15 196 19 202 29L211 42L225 46C231 48 234 52 234 58L234 67C234 70 232 72 228 72L12 72C8 72 6 70 6 67Z',
-    sill: 'M22 67L218 67L216 72L24 72Z',
-    glass: ['M57 37C65 26 77 20 92 20L110 20L110 37Z', 'M116 20L158 20L158 37L116 37Z', 'M164 20L174 20C183 20 190 23 194 29L200 37L164 37Z'],
-    line: 'M20 49C90 46 160 46 226 52',
-    lamp: 'M222 49L232 53L232 58L224 56Z',
-    tail: 'M8 46L15 44L15 54L8 55Z',
-    wheels: [58, 190],
-  },
-  mpv: {
-    body: 'M6 62L6 44C6 40 8 38 15 36L38 32C48 17 61 9 83 9L196 9C212 9 222 15 226 29L234 54L234 67C234 70 232 72 228 72L11 72C8 72 6 70 6 67Z',
-    sill: 'M22 67L218 67L216 72L24 72Z',
-    glass: ['M47 33C55 20 65 14 83 14L99 14L99 35Z', 'M105 14L150 14L150 35L105 35Z', 'M156 14L196 14C208 14 216 19 219 29L221 35L156 35Z'],
-    line: 'M18 47C90 44 160 44 229 50',
-    lamp: 'M224 46L232 50L233 56L226 54Z',
-    tail: 'M8 42L14 40L14 52L8 53Z',
-    wheels: [54, 192],
-  },
 }

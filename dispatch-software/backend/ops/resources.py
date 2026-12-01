@@ -31,7 +31,7 @@ class Resource:
 
 
 RESOURCES = {
-    "drivers": Resource(m.Driver, ("name", "phone", "pco_licence_no", "email"), ("name",), base_filter={"partner__isnull": True}),
+    "drivers": Resource(m.Driver, ("name", "phone", "pco_licence_no", "email"), ("name",), exclude=("pin",), base_filter={"partner__isnull": True}),
     "vehicles": Resource(m.Vehicle, ("registration", "make", "model", "phv_licence_no"), ("registration",), base_filter={"partner__isnull": True}),
     "corporate-accounts": Resource(m.CorporateAccount, ("name", "contact_name", "email")),
     "leads": Resource(m.Lead, ("name", "company", "email", "owner")),

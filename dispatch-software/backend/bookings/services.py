@@ -182,8 +182,8 @@ def _phase(booking, now):
 
 def advance(booking, now=None):
     """Move a live booking to the status its timeline implies. Idempotent and race-safe."""
-    if booking.status not in Booking.LIVE or not booking.dispatched_at:
-        return booking
+    if booking.status not in Booking.LIVE or not booking.dispatched_at or booking.driver_controlled:
+        return booking  # a driver using the phone app moves the status by hand (see driver_step)
     now = now or timezone.now()
     status, _ = _phase(booking, now)
     if status == booking.status:
@@ -211,6 +211,66 @@ def advance(booking, now=None):
     return booking
 
 
+def _fraction(booking, now):
+    """How far through the current leg the car is (0-1)."""
+    if not booking.driver_controlled:
+        return _phase(booking, now)[1]
+    if booking.status == S.EN_ROUTE:
+        start, span = booking.dispatched_at, settings.TRACKING_APPROACH_SECONDS
+    else:
+        start, span = booking.trip_started_at or now, trip_seconds(booking)
+    # The car eases up just short of the end and waits there for the driver's tap.
+    return max(0.0, min(0.97, (now - start).total_seconds() / span))
+
+
+# ── Driver phone app ──────────────────────────────────────────────────
+DRIVER_STEPS = {  # action -> (status it needs, status it sets, timestamp field)
+    "arrived": (S.EN_ROUTE, S.ARRIVED, "arrived_at"),
+    "onboard": (S.ARRIVED, S.ON_TRIP, "trip_started_at"),
+    "complete": (S.ON_TRIP, S.COMPLETED, "completed_at"),
+}
+
+
+@transaction.atomic
+def driver_step(booking, action):
+    """A tap in the driver app: accept, decline, start, arrived, onboard or complete."""
+    booking = Booking.objects.select_for_update(of=("self",)).select_related("driver").get(pk=booking.pk)
+    now = timezone.now()
+    if action in ("accept", "decline", "start"):
+        if booking.status != S.ALLOCATED:
+            raise BookingError(f"This job is already {booking.get_status_display().lower()}.")
+        if action == "start":
+            if booking.driver.status == "suspended":
+                raise BookingError("Your account is suspended. Please call the office.")
+            Booking.objects.filter(pk=booking.pk).update(driver_controlled=True, driver_accepted_at=booking.driver_accepted_at or now)
+            return dispatch(booking)
+        if action == "accept":
+            booking.driver_controlled, booking.driver_accepted_at = True, now
+            booking.save(update_fields=["driver_controlled", "driver_accepted_at", "updated_at"])
+            transaction.on_commit(lambda: broadcast("accepted", booking))
+            return booking
+        booking.driver = booking.vehicle = booking.allocated_at = booking.driver_accepted_at = None
+        booking.status, booking.driver_controlled = S.PENDING, False
+        booking.save()
+        transaction.on_commit(lambda: broadcast("declined", booking))
+        return booking
+    if action not in DRIVER_STEPS:
+        raise BookingError("Unknown action.")
+    needs, sets, stamp = DRIVER_STEPS[action]
+    if booking.status != needs:
+        raise BookingError(f"This job is {booking.get_status_display().lower()}, so that step is not available.")
+    booking.status, booking.driver_controlled = sets, True
+    setattr(booking, stamp, now)
+    if sets == S.COMPLETED:
+        if booking.payment_method != "account":
+            booking.payment_status = "paid"
+        Driver.objects.filter(pk=booking.driver_id).update(status="available", lat=booking.dropoff_lat, lng=booking.dropoff_lng)
+        bump("driver")
+    booking.save()
+    transaction.on_commit(lambda: broadcast(sets, booking))
+    return booking
+
+
 def snapshot(booking, now=None):
     """Where the car is right now, plus ETA. Safe to call for any booking status."""
     now = now or timezone.now()
@@ -220,7 +280,7 @@ def snapshot(booking, now=None):
             "progress": 0.0, "eta_seconds": None, "eta_label": "", "phase": ""}
     pickup = (booking.pickup_lat, booking.pickup_lng)
     if booking.status == S.EN_ROUTE:
-        _, frac = _phase(booking, now)
+        frac = _fraction(booking, now)
         pos, brg = geo.point_along(booking.approach_geometry or [list(pickup)], frac)
         eta = int((1 - frac) * max(booking.approach_duration_s, 60))
         data.update(position=pos, bearing=brg, eta_seconds=eta, phase="Your chauffeur is on the way to the pickup point",
@@ -229,7 +289,7 @@ def snapshot(booking, now=None):
         data.update(position=pickup, phase="Your chauffeur has arrived at the pickup point", eta_seconds=0,
                     eta_label="Waiting at pickup")
     elif booking.status == S.ON_TRIP:
-        _, frac = _phase(booking, now)
+        frac = _fraction(booking, now)
         pos, brg = geo.point_along(booking.route_geometry, frac)
         eta = int((1 - frac) * booking.duration_s)
         data.update(position=pos, bearing=brg, progress=round(frac, 4), eta_seconds=eta,

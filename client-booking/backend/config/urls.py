@@ -26,4 +26,5 @@ urlpatterns = [
     # ── Internal REST API: only the dispatch app may call these ────────
     path("internal/v1/events/", internal.events),
     path("internal/v1/assistant/chat/", internal.assistant_chat),
+    path("internal/v1/customers/", internal.customers),
 ]  # Uploaded ID documents are deliberately not served over HTTP.

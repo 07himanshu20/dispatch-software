@@ -22,13 +22,20 @@ function AuthShell({ title, lead, children, wide }: { title: string; lead: strin
             ))}
           </ul>
         </div>
-        <span className="small" style={{ opacity: 0.5 }}>Licensed private hire operator · London</span>
+        <span className="small" style={{ opacity: 0.5 }}>Licensed private hire operator</span>
       </aside>
       <main className="auth-main">
         <div className={`auth-card ${wide ? 'wide' : ''}`}>{children}</div>
       </main>
     </div>
   )
+}
+
+/** When a form is shown inside the booking steps it has no page of its own and reports back when done. */
+export interface Embedded { onDone: () => void }
+
+function Frame({ embedded, children, ...shell }: { embedded: boolean; title: string; lead: string; wide?: boolean; children: ReactNode }) {
+  return embedded ? <div className="auth-embed">{children}</div> : <AuthShell {...shell}>{children}</AuthShell>
 }
 
 /** Captcha image + answer box. Call `refresh()` after any failed attempt: each captcha works once. */
@@ -61,7 +68,7 @@ export function CaptchaField({ state, error }: { state: ReturnType<typeof useCap
   )
 }
 
-export function Login() {
+export function Login({ embedded }: { embedded?: Embedded } = {}) {
   const { signIn } = useSession()
   const navigate = useNavigate()
   const captcha = useCaptcha()
@@ -87,7 +94,8 @@ export function Login() {
         return
       }
       signIn(session)
-      navigate('/app/new')
+      if (embedded) embedded.onDone()
+      else navigate('/app/new')
     } catch (err) {
       setError((err as Error).message)
       setField(err instanceof ApiError ? err.field ?? '' : '')
@@ -98,9 +106,11 @@ export function Login() {
   }
 
   return (
-    <AuthShell title="Welcome back." lead="Log in to book a chauffeur, manage your journeys and follow your car live.">
-      <h2>Log in</h2>
-      <p className="muted" style={{ margin: '6px 0 22px' }}>New to Meridian? <Link className="link" to="/signup">Create an account</Link></p>
+    <Frame embedded={!!embedded} title="Welcome back." lead="Log in to book a chauffeur, manage your journeys and follow your car live.">
+      {!embedded && <>
+        <h2>Log in</h2>
+        <p className="muted" style={{ margin: '6px 0 22px' }}>New to Meridian? <Link className="link" to="/signup">Create an account</Link></p>
+      </>}
       <form className="stack" onSubmit={submit}>
         <Field label="Email">
           <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" placeholder="you@example.com" />
@@ -112,15 +122,15 @@ export function Login() {
         {error && field !== 'captcha' && <div className="alert bad">{error}</div>}
         <button className="btn primary lg block" disabled={busy || !captcha.answer}>{busy && <Spinner />} Log in</button>
         <div className="row between">
-          <Link className="link small" to="/forgot">Forgot password?</Link>
-          <Link className="small muted" to="/">Back to homepage</Link>
+          <Link className="link small" to="/forgot" target={embedded ? '_blank' : undefined}>Forgot password?</Link>
+          {!embedded && <Link className="small muted" to="/">Back to homepage</Link>}
         </div>
       </form>
       <div className="demo-hint">
         <b>Demo account</b> — demo@meridian.test / Demo@12345{' '}
         <button type="button" className="link small" onClick={() => { setEmail('demo@meridian.test'); setPassword('Demo@12345') }}>Fill in</button>
       </div>
-    </AuthShell>
+    </Frame>
   )
 }
 
@@ -130,7 +140,7 @@ const ID_TYPES = [
   { value: 'govt_id', label: 'Government ID' },
 ]
 
-export function Signup() {
+export function Signup({ embedded }: { embedded?: Embedded } = {}) {
   const { signIn } = useSession()
   const navigate = useNavigate()
   const [form, setForm] = useState({ full_name: '', username: '', email: '', phone: '', password: '', id_type: 'passport', id_number: '' })
@@ -150,7 +160,8 @@ export function Signup() {
     if (file) data.append('id_document', file)
     try {
       signIn(await api<Session>('/api/auth/signup/', { anonymous: true, form: data }))
-      navigate('/app/new')
+      if (embedded) embedded.onDone()
+      else navigate('/app/new')
     } catch (err) {
       if (err instanceof ApiError && Object.keys(err.fields).length) setErrors(err.fields)
       else setError((err as Error).message)
@@ -160,9 +171,11 @@ export function Signup() {
   }
 
   return (
-    <AuthShell wide title="Travel the Meridian way." lead="Create your account once. After that, a chauffeur is never more than a minute away.">
-      <h2>Create your account</h2>
-      <p className="muted" style={{ margin: '6px 0 22px' }}>Already registered? <Link className="link" to="/login">Log in</Link></p>
+    <Frame embedded={!!embedded} wide title="Travel the Meridian way." lead="Create your account once. After that, a chauffeur is never more than a minute away.">
+      {!embedded && <>
+        <h2>Create your account</h2>
+        <p className="muted" style={{ margin: '6px 0 22px' }}>Already registered? <Link className="link" to="/login">Log in</Link></p>
+      </>}
       <form className="stack" onSubmit={submit}>
         <div className="grid c2">
           <Field label="Full name" error={errors.full_name}><input className="input" value={form.full_name} onChange={set('full_name')} autoComplete="name" placeholder="Alex Carter" /></Field>
@@ -190,9 +203,9 @@ export function Signup() {
         </Field>
         {error && <div className="alert bad">{error}</div>}
         <button className="btn primary lg block" disabled={busy}>{busy && <Spinner />} Sign up</button>
-        <Link className="small muted" to="/" style={{ textAlign: 'center' }}>Back to homepage</Link>
+        {!embedded && <Link className="small muted" to="/" style={{ textAlign: 'center' }}>Back to homepage</Link>}
       </form>
-    </AuthShell>
+    </Frame>
   )
 }
 

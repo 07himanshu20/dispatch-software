@@ -33,6 +33,8 @@ class Partner(models.Model):
     plan = models.ForeignKey(Plan, on_delete=models.PROTECT, related_name="partners")
     status = models.CharField(max_length=10, choices=STATES, default="trial")
     webhook_url = models.URLField(blank=True)
+    # The operator's own connection: WhatsApp/email messages pushed with its key land in this desk's inbox.
+    is_house = models.BooleanField(default=False)
     created_on = models.DateField(auto_now_add=True)
 
     def __str__(self):

@@ -1,10 +1,13 @@
 """Dispatch-dashboard API: command centre, booking control, fleet, finance and TfL reports."""
+import re
 import secrets
 from datetime import date, timedelta
 from decimal import Decimal
 
 from django.conf import settings
 from django.core.cache import cache
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
 from django.db import transaction
 from django.db.models import Count, Max, Q, Sum
 from django.db.models.functions import TruncDate
@@ -19,11 +22,11 @@ from accounts.permissions import IsDispatchStaff
 from bookings import geo, services
 from bookings.models import VEHICLE_CLASSES, Booking
 from bookings.serializers import BookingCreateSerializer, BookingDetailSerializer, BookingSerializer
-from config.cachekit import GLOBAL, cached, digest
+from config.cachekit import GLOBAL, bump, cached, digest
 from partners.models import ApiKey, Partner
 from partners.usage import usage_summary
 
-from .models import (Complaint, CorporateAccount, Driver, DriverPayout, Invoice, LostProperty, Refund,
+from .models import (Complaint, CorporateAccount, Driver, DriverPayout, InboundMessage, Invoice, LostProperty, Refund,
                      ServiceFailure, StaffMember, Vehicle)
 
 staff_only = permission_classes([IsDispatchStaff])
@@ -51,7 +54,6 @@ def brief(b):
 def _dashboard():
     today = timezone.localdate()
     month_start = today.replace(day=1)
-    soon = today + timedelta(days=30)
     qs = house().select_related("driver")
     todays = qs.filter(scheduled_at__date=today)
     pending = qs.filter(status=S.PENDING).order_by("scheduled_at")
@@ -61,21 +63,18 @@ def _dashboard():
     revenue_mtd = qs.filter(status=S.COMPLETED, completed_at__date__gte=month_start).aggregate(v=Sum("fare"))["v"]
     drivers = list(Driver.objects.filter(partner__isnull=True).select_related("vehicle").order_by("name"))
     available = [d for d in drivers if d.status == "available"]
-    unpaid = Invoice.objects.filter(status__in=("sent", "overdue"), archived=False).order_by("due_on")
-    complaints = Complaint.objects.exclude(status="resolved").order_by("-received_on")
-    expiring = ([{"title": d.name, "subtitle": "PCO driver licence", "value": d.pco_expiry.strftime("%d %b %Y"),
-                  "status": "expired" if d.pco_expiry < today else "expiring"}
-                 for d in drivers if d.pco_expiry and d.pco_expiry <= soon] +
-                [{"title": v.registration, "subtitle": f"{label} · {v.make} {v.model}", "value": when.strftime("%d %b %Y"),
-                  "status": "expired" if when < today else "expiring"}
-                 for v in Vehicle.objects.filter(partner__isnull=True)
-                 for label, when in (("PHV licence", v.phv_expiry), ("MOT", v.mot_expiry), ("Insurance", v.insurance_expiry))
-                 if when and when <= soon])
+    upcoming = qs.filter(status__in=(S.PENDING, S.ALLOCATED), scheduled_at__date__gt=today,
+                         scheduled_at__date__lte=today + timedelta(days=7)).order_by("scheduled_at")
+    inbox_new = list(InboundMessage.objects.filter(partner__isnull=True, status="new"))
+    allocated = qs.filter(status__in=(S.ALLOCATED, *Booking.LIVE), driver__isnull=False).select_related("driver", "vehicle").order_by("scheduled_at")
 
     kpis = [
         {"key": "today", "label": "Bookings today", "value": todays.count(), "format": "number",
          "hint": f"{todays.filter(status=S.CANCELLED).count()} cancelled", "link": "/dispatch/bookings",
          "items": [brief(b) for b in todays.order_by("scheduled_at")[:8]]},
+        {"key": "upcoming", "label": "Upcoming · next 7 days", "value": upcoming.count(), "format": "number",
+         "hint": f"{upcoming.filter(driver__isnull=True).count()} without a driver", "link": "/dispatch/bookings",
+         "items": [brief(b) for b in upcoming[:8]]},
         {"key": "pending", "label": "Awaiting allocation", "value": pending.count(), "format": "number",
          "hint": "need a driver", "tone": "warn" if pending.exists() else "ok", "link": "/dispatch/bookings",
          "items": [brief(b) for b in pending[:8]]},
@@ -92,15 +91,11 @@ def _dashboard():
          "hint": f"of {len(drivers)} · {sum(d.status == 'on_job' for d in drivers)} on a job", "link": "/dispatch/drivers/roster",
          "items": [{"title": d.name, "subtitle": str(d.vehicle) if d.vehicle else "No vehicle", "value": d.get_status_display(),
                     "status": d.status} for d in drivers[:10]]},
-        {"key": "invoices", "label": "Outstanding invoices", "value": money(unpaid.aggregate(v=Sum("total"))["v"]),
-         "format": "money", "hint": f"{unpaid.filter(status='overdue').count()} overdue",
-         "tone": "warn" if unpaid.filter(status="overdue").exists() else "ok", "link": "/dispatch/finance/invoices",
-         "items": [{"title": i.number, "subtitle": i.client_name, "value": f"{i.total}", "status": i.status} for i in unpaid[:8]]},
-        {"key": "compliance", "label": "Compliance alerts", "value": complaints.count() + len(expiring), "format": "number",
-         "hint": f"{complaints.count()} open complaints · {len(expiring)} documents expiring",
-         "tone": "warn" if (complaints.exists() or expiring) else "ok", "link": "/dispatch/compliance/tfl-summary",
-         "items": ([{"title": c.reference, "subtitle": f"Complaint · {c.complainant}", "value": c.get_status_display(),
-                     "status": c.status} for c in complaints[:4]] + expiring[:6])},
+        {"key": "inbox", "label": "WhatsApp & email", "value": len(inbox_new), "format": "number",
+         "hint": "new messages to review" if inbox_new else "nothing waiting", "tone": "warn" if inbox_new else "ok",
+         "link": "/dispatch/inbox",
+         "items": [{"title": m.sender_name or m.sender_contact or "Unknown sender", "subtitle": " ".join(m.body.split())[:70],
+                    "value": m.get_channel_display(), "status": "new", "message": m.id} for m in inbox_new[:8]]},
     ]
 
     since = today - timedelta(days=13)
@@ -124,6 +119,12 @@ def _dashboard():
         "by_class": split("vehicle_class", {k: v["label"] for k, v in VEHICLE_CLASSES.items()}),
         "top_drivers": [{"name": r["driver__name"], "jobs": r["jobs"], "revenue": money(r["revenue"])} for r in top],
         "recent": [brief(b) for b in qs.order_by("-created_at")[:10]],
+        "allocations": [{"reference": b.reference, "passenger": b.passenger_name, "at": b.scheduled_at.isoformat(),
+                         "journey": f"{b.pickup_address.split(',')[0]} → {b.dropoff_address.split(',')[0]}",
+                         "driver": b.driver.name, "vehicle": str(b.vehicle) if b.vehicle else "",
+                         "status": b.status, "status_label": b.get_status_display(),
+                         "accepted": bool(b.driver_accepted_at)} for b in allocated[:12]],
+        "allocated_total": allocated.count(),
         "generated_at": timezone.now().isoformat(),
     }
 
@@ -249,9 +250,11 @@ def fleet(request):
 
 
 # ── Clients ───────────────────────────────────────────────────────────
-@api_view(["GET"])
+@api_view(["GET", "POST"])
 @staff_only
 def clients(request):
+    if request.method == "POST":
+        return add_client(request)
     term = request.query_params.get("q", "")
 
     def load():
@@ -271,6 +274,17 @@ def clients(request):
 
     rows = cached(("user", "booking"), digest("clients", term), 120, load)
     return Response({"results": rows, "count": len(rows)})
+
+
+def add_client(request):
+    """Add a client from the desk. Customer accounts belong to the client app, so we ask it over REST."""
+    from common import service
+
+    res = service.forward("POST", "/internal/v1/customers/",
+                          json={k: request.data.get(k) for k in ("name", "email", "phone", "address")})
+    if res.status_code == status.HTTP_201_CREATED:
+        bump("user")  # the Clients screen is cached; show the new client straight away
+    return res
 
 
 # ── Finance ───────────────────────────────────────────────────────────

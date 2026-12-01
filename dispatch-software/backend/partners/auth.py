@@ -25,8 +25,11 @@ class ApiKeyAuthentication(BaseAuthentication):
     def authenticate_header(self, request):
         return "ApiKey"
 
+    def raw_key(self, request):
+        return request.headers.get(self.header, "").strip()
+
     def authenticate(self, request):
-        raw = request.headers.get(self.header, "").strip()
+        raw = self.raw_key(request)
         if not raw:
             raise AuthenticationFailed("Send your API key in the X-API-Key header.")
         digest = hash_key(raw)
@@ -41,6 +44,14 @@ class ApiKeyAuthentication(BaseAuthentication):
             ApiKey.objects.filter(pk=key.id).update(last_used_at=timezone.now())
         partner = Partner.objects.select_related("plan").get(pk=ids[1])
         return PartnerPrincipal(partner), ids[0]
+
+
+class InboundKeyAuthentication(ApiKeyAuthentication):
+    """For webhooks: WhatsApp and email providers cannot add a header, so the key may ride in the URL (?key=)."""
+
+    def raw_key(self, request):
+        q = request.query_params
+        return (super().raw_key(request) or q.get("key") or q.get("hub.verify_token") or "").strip()
 
 
 class ActiveSubscription(BasePermission):
@@ -64,6 +75,7 @@ class ActiveSubscription(BasePermission):
 
 class ApiKeyScheme(OpenApiAuthenticationExtension):
     target_class = "partners.auth.ApiKeyAuthentication"
+    match_subclasses = True
     name = "ApiKeyAuth"
 
     def get_security_definition(self, auto_schema):

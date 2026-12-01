@@ -49,6 +49,9 @@ class TickingConsumer(AsyncJsonWebsocketConsumer):
         except asyncio.CancelledError:
             pass
 
+    async def inbox_event(self, event):
+        await self.send_json({"type": "inbox", "message": event["message"], "unread": event["unread"]})
+
     async def booking_event(self, event):
         await self.send_json({"type": "booking", "event": event["event"], "booking": event["booking"]})
 

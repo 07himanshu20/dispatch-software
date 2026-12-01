@@ -2,12 +2,14 @@
 import type { ReactNode } from 'react'
 import Bookings from './pages/Bookings'
 import Dashboard from './pages/Dashboard'
+import Inbox from './pages/Inbox'
 import MapPage from './pages/MapPage'
 import NewBooking from './pages/NewBooking'
 import * as S from './pages/sections'
 
 export const ROUTES: { path: string; element: ReactNode }[] = [
   { path: '', element: <Dashboard /> },
+  { path: 'inbox', element: <Inbox /> },
   { path: 'bookings', element: <Bookings scope="open" /> },
   { path: 'cleared', element: <Bookings scope="cleared" /> },
   { path: 'map', element: <MapPage /> },

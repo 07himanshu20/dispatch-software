@@ -16,9 +16,11 @@ from bookings.models import VEHICLE_CLASSES, Booking
 from bookings.serializers import BookingCreateSerializer, PlaceSerializer
 from bookings.views import plan_payload
 from common import service
-from ops.models import Driver, Vehicle
+from django.http import HttpResponse
+from ops import inbox
+from ops.models import Driver, InboundMessage, Vehicle
 
-from .auth import ActiveSubscription, ApiKeyAuthentication
+from .auth import ActiveSubscription, ApiKeyAuthentication, InboundKeyAuthentication
 from .models import Plan
 from .usage import usage_summary
 
@@ -398,3 +400,66 @@ class AssistantView(PartnerView):
             "message": d["message"], "session": session, "reference": booking.reference,
             "scope": {"partner_id": self.partner.id, "only": booking.reference}})
 
+
+
+class InboundRequestSerializer(serializers.Serializer):
+    channel = serializers.ChoiceField(choices=["whatsapp", "email"], default="whatsapp")
+    body = serializers.CharField(help_text="The message text exactly as the passenger wrote it")
+    sender_name = serializers.CharField(required=False, allow_blank=True)
+    sender_contact = serializers.CharField(required=False, allow_blank=True, help_text="Phone number or email address")
+    subject = serializers.CharField(required=False, allow_blank=True, help_text="Email subject line")
+    external_id = serializers.CharField(required=False, allow_blank=True, help_text="Your id for the message; repeats are ignored")
+
+
+class InboundMessageSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    channel = serializers.CharField()
+    sender_name = serializers.CharField()
+    sender_contact = serializers.CharField()
+    subject = serializers.CharField()
+    preview = serializers.CharField()
+    received_at = serializers.DateTimeField()
+    status = serializers.CharField(help_text="new, converted or dismissed")
+    booking = serializers.CharField(allow_null=True, help_text="Booking reference once the operator has confirmed it")
+
+
+class InboundMessagesView(PartnerView):
+    """Push a WhatsApp or email booking request into the dispatch inbox."""
+    authentication_classes = [InboundKeyAuthentication]
+
+    def inbox_owner(self):
+        # The operator's own connection feeds the dispatch desk; other subscribers keep their own list.
+        return None if self.partner.is_house else self.partner
+
+    @extend_schema(tags=["Inbox"], summary="List received messages",
+                   responses={200: inline_serializer("InboundList", {"results": InboundMessageSerializer(many=True)}), **ERRORS})
+    def get(self, request):
+        if request.query_params.get("hub.challenge"):  # Meta's one-time webhook check
+            return HttpResponse(request.query_params["hub.challenge"], content_type="text/plain")
+        rows = InboundMessage.objects.filter(partner=self.inbox_owner()).select_related("booking")[:100]
+        return Response({"results": [inbox.payload(m) for m in rows]})
+
+    @extend_schema(tags=["Inbox"], summary="Send in a WhatsApp or email booking request",
+                   description="Point your WhatsApp Business webhook or your email forwarder at this address. The message "
+                               "appears in the dispatch inbox at once; the operator opens it, checks the booking card that "
+                               "was read from the text, and confirms. Nothing is booked automatically.\n\n"
+                               "Senders that cannot add a header may put the key in the address: `?key=YOUR_KEY`. "
+                               "Besides the simple shape below, the native payloads of the Meta WhatsApp Cloud API, "
+                               "Twilio WhatsApp, Postmark, Mailgun and SendGrid inbound email are accepted as they are.",
+                   request=InboundRequestSerializer,
+                   responses={201: inline_serializer("InboundAccepted", {"received": serializers.IntegerField(),
+                                                                         "results": InboundMessageSerializer(many=True)}),
+                              400: ErrorSerializer, **ERRORS})
+    def post(self, request):
+        data = request.data if hasattr(request.data, "get") else {}
+        saved = []
+        for item in inbox.normalise(data):
+            try:
+                saved.append(inbox.receive(partner=self.inbox_owner(), **item))
+            except ValueError:
+                continue
+        if not saved:
+            if isinstance(data.get("entry"), list):  # Meta also posts delivery receipts: nothing to store, still a 200
+                return Response({"received": 0, "results": []})
+            return Response({"detail": "No message text found. Send at least a `body`."}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({"received": len(saved), "results": [inbox.payload(m) for m in saved]}, status=status.HTTP_201_CREATED)

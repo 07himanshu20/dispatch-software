@@ -53,6 +53,8 @@ class Booking(models.Model):
         DISPATCH = "dispatch", "Dispatch desk"
         API = "api", "Open API"
         AFFILIATE = "affiliate", "Affiliate"
+        WHATSAPP = "whatsapp", "WhatsApp"
+        EMAIL = "email", "Email"
 
     class Kind(models.TextChoices):
         NOW = "now", "Book now"
@@ -108,6 +110,10 @@ class Booking(models.Model):
     approach_geometry = models.JSONField(default=list, blank=True)
     approach_duration_s = models.PositiveIntegerField(default=0)
     allocated_at = models.DateTimeField(null=True, blank=True)
+    # Set once the driver uses the phone app for this job: from then on the driver's taps move the
+    # status, and the demo clock (see services.advance) no longer does.
+    driver_controlled = models.BooleanField(default=False)
+    driver_accepted_at = models.DateTimeField(null=True, blank=True)
     dispatched_at = models.DateTimeField(null=True, blank=True)
     arrived_at = models.DateTimeField(null=True, blank=True)
     trip_started_at = models.DateTimeField(null=True, blank=True)
