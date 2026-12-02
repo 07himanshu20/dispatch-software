@@ -17,6 +17,7 @@ from config.cachekit import cached, digest
 log = logging.getLogger(__name__)
 
 PHOTON = "https://photon.komoot.io"
+NOMINATIM = "https://nominatim.openstreetmap.org"  # backup for one-off lookups only, never for as-you-type
 OSRM = "https://router.project-osrm.org"
 OPEN_METEO = "https://api.open-meteo.com/v1/forecast"
 LONDON = (51.5074, -0.1278)
@@ -36,6 +37,7 @@ def _get(url, params, timeout=8):
         res.raise_for_status()
         return res.json()
     except (requests.RequestException, ValueError) as exc:
+        log.warning("map service failed: %s -> %s", url, str(exc)[:200])
         raise GeoError(str(exc)) from exc
 
 
@@ -102,8 +104,29 @@ def _features(data):
     return out
 
 
-def autocomplete(query, near=LONDON, limit=6):
-    """Address suggestions for the text typed so far."""
+def _nominatim(query, near, limit):
+    """Backup address lookup, in the same shape as ``_features``."""
+    params = {"q": query, "format": "jsonv2", "addressdetails": 1, "limit": limit, "accept-language": "en"}
+    if near:
+        params["viewbox"] = f"{near[1] - 1.5},{near[0] + 1},{near[1] + 1.5},{near[0] - 1}"
+    out = []
+    for row in _get(f"{NOMINATIM}/search", params):
+        addr = row.get("address", {})
+        label = row.get("display_name", "")
+        if label:
+            out.append({"label": label, "lat": round(float(row["lat"]), 6), "lng": round(float(row["lon"]), 6),
+                        "name": row.get("name") or label.split(",")[0],
+                        "city": addr.get("city") or addr.get("town") or addr.get("county") or "",
+                        "country": addr.get("country", "")})
+    return out
+
+
+def autocomplete(query, near=LONDON, limit=6, typing=False):
+    """Address suggestions for the text typed so far.
+
+    ``typing=True`` marks as-you-type suggestions: those never use the backup service (it does not
+    allow that kind of traffic); the website then asks the main service straight from the browser.
+    """
     query = " ".join(query.split())
     if len(query) < 3:
         return []
@@ -111,7 +134,16 @@ def autocomplete(query, near=LONDON, limit=6):
     if near:  # prefer results close to this point; pass near=None to search the whole world evenly
         params.update(lat=near[0], lon=near[1])
     key = digest("ac", query.lower(), near and (round(near[0], 1), round(near[1], 1)), limit)
-    return cached("geo", key, 86400, lambda: _features(_get(f"{PHOTON}/api/", params)))
+
+    def fetch():
+        try:
+            return _features(_get(f"{PHOTON}/api/", params))
+        except GeoError:
+            if typing:
+                raise
+            return _nominatim(query, near, limit)
+
+    return cached("geo", key, 86400, fetch)
 
 
 def reverse(lat, lng):

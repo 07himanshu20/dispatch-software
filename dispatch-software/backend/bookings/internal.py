@@ -76,7 +76,7 @@ def places(request):
         near = geo.LONDON
     try:
         limit = max(1, min(_int(q.get("limit", 6), "limit"), 10))
-        return Response({"results": geo.autocomplete(q.get("q", ""), near=near, limit=limit)})
+        return Response({"results": geo.autocomplete(q.get("q", ""), near=near, limit=limit, typing=True)})
     except geo.GeoError:
         return Response({"detail": "Address search is temporarily unavailable.", "results": []},
                         status=status.HTTP_503_SERVICE_UNAVAILABLE)

@@ -241,7 +241,7 @@ class PlacesView(PartnerView):
         except (KeyError, ValueError):
             near = geo.LONDON
         try:
-            return Response({"results": geo.autocomplete(request.query_params.get("q", ""), near=near)})
+            return Response({"results": geo.autocomplete(request.query_params.get("q", ""), near=near, typing=True)})
         except geo.GeoError:
             return Response({"detail": "Address search is temporarily unavailable."}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
 

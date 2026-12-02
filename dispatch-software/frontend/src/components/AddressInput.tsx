@@ -14,6 +14,44 @@ interface Props {
   near?: { lat: number; lng: number } | null
 }
 
+interface PhotonFeature {
+  geometry: { coordinates: [number, number] }
+  properties: Record<string, string | undefined>
+}
+
+/**
+ * Backup for when our own server cannot reach the map service (it happens on shared hosting):
+ * ask the same public address service straight from this browser, and return the same shape.
+ */
+async function searchFromBrowser(q: string, near: Props['near'], signal: AbortSignal): Promise<{ results: Place[] }> {
+  const url = new URL('https://photon.komoot.io/api/')
+  url.searchParams.set('q', q)
+  url.searchParams.set('limit', '6')
+  url.searchParams.set('lang', 'en')
+  const bias = near ?? { lat: 51.5074, lng: -0.1278 }
+  url.searchParams.set('lat', String(bias.lat))
+  url.searchParams.set('lon', String(bias.lng))
+  const res = await fetch(url, { signal })
+  if (!res.ok) throw new Error('Address search is unavailable')
+  const data = (await res.json()) as { features?: PhotonFeature[] }
+  const seen = new Set<string>()
+  const results: Place[] = []
+  for (const f of data.features ?? []) {
+    const p = f.properties
+    const street = [p.housenumber, p.street].filter(Boolean).join(' ')
+    const parts: string[] = []
+    for (const part of [p.name, street, p.district, p.city || p.county, p.postcode, p.country]) {
+      if (part && !parts.some((x) => x.toLowerCase() === part.toLowerCase())) parts.push(part)
+    }
+    const label = parts.join(', ')
+    if (!label || seen.has(label)) continue
+    seen.add(label)
+    const [lng, lat] = f.geometry.coordinates
+    results.push({ label, lat: Math.round(lat * 1e6) / 1e6, lng: Math.round(lng * 1e6) / 1e6, name: p.name || parts[0], city: p.city || p.county || '', country: p.country || '' })
+  }
+  return { results }
+}
+
 /** Text box that suggests real addresses as the user types; a place must be picked from the list. */
 export default function AddressInput({ value, onChange, placeholder, kind = 'pickup', invalid, near }: Props) {
   const [text, setText] = useState(value?.label ?? '')
@@ -43,6 +81,10 @@ export default function AddressInput({ value, onChange, placeholder, kind = 'pic
       setBusy(true)
       try {
         const data = await api<{ results: Place[] }>('/api/places/', { params: { q, lat: near?.lat, lng: near?.lng }, signal: ctrl.signal })
+          .catch((err) => {
+            if ((err as Error).name === 'AbortError') throw err
+            return searchFromBrowser(q, near, ctrl.signal)
+          })
         setResults(data.results)
         setActive(0)
         setNote(data.results.length ? '' : 'No matching addresses. Try a street, postcode or landmark.')

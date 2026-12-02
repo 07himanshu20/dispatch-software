@@ -37,7 +37,7 @@ def _near(request):
 @api_view(["GET"])
 def places(request):
     try:
-        return Response({"results": geo.autocomplete(request.query_params.get("q", ""), near=_near(request))})
+        return Response({"results": geo.autocomplete(request.query_params.get("q", ""), near=_near(request), typing=True)})
     except geo.GeoError:
         return Response({"detail": "Address search is temporarily unavailable.", "results": []},
                         status=status.HTTP_503_SERVICE_UNAVAILABLE)
