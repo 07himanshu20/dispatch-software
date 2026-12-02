@@ -4,7 +4,7 @@ from drf_spectacular.views import SpectacularAPIView, SpectacularRedocView, Spec
 from accounts import views as auth
 from bookings import internal
 from bookings import views as desk
-from ops import driver_app, inbox
+from ops import driver_app, driver_profile, inbox
 from ops import views as ops
 from ops.resources import ResourceView
 from partners import api as v1
@@ -44,6 +44,9 @@ urlpatterns = [
     path("api/dispatch/inbox/<int:pk>/dismiss/", inbox.inbox_dismiss),
     path("api/dispatch/drivers/<int:driver_id>/documents/", driver_app.staff_documents),
     path("api/dispatch/drivers/<int:driver_id>/pin/", driver_app.staff_pin),
+    path("api/dispatch/drivers/<int:driver_id>/profile/", driver_profile.profile),
+    path("api/dispatch/drivers/<int:driver_id>/photo/", driver_profile.photo),
+    path("api/dispatch/drivers/<int:driver_id>/jobs/", driver_profile.jobs),
     path("api/dispatch/driver-documents/<int:pk>/", driver_app.staff_document),
     path("api/dispatch/r/<str:name>/", ResourceView.as_view()),
     path("api/dispatch/r/<str:name>/<int:pk>/", ResourceView.as_view()),

@@ -179,16 +179,77 @@
 @keyframes wz-right { from { opacity: 0; transform: translateX(36px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .wz *, .wz-main, .wz-summary { animation: none !important; transition: none !important; } }
 
+/* ── Compact layout: the photo fills the whole page and each step fits on one screen ── */
+.wz { position: relative; }
+.wz::before { content: ''; position: fixed; inset: 0; z-index: 0; background: linear-gradient(180deg, rgba(10, 18, 36, 0.74) 0%, rgba(10, 18, 36, 0.5) 45%, rgba(10, 18, 36, 0.8) 100%), url('/img/sunset.jpg') center 60% / cover #0a1224; }
+.wz > * { position: relative; z-index: 1; }
+.portal-main:has(.wz) { padding-top: 20px; padding-bottom: 40px; }
+.wz-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.wz-head { display: flex; align-items: center; gap: 12px 32px; flex-wrap: wrap; margin-bottom: 18px; padding: 0; border-radius: 0; background: none; }
+.wz-head-brand { display: contents; }
+.wz-head .wz-steps { order: 1; flex: 1; min-width: min(560px, 100%); margin: 0; }
+.wz-head-link { order: 2; }
+.wz-steps .dot { width: 32px; height: 32px; font-size: 13px; }
+.wz-steps .bar { margin: 0 12px; }
+.wz-body { grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.75fr); gap: 20px; }
+.wz-side { top: 88px; gap: 14px; }
+/* The map is the same size on every step. */
+.wz-map, .wz-map.short { height: 210px; min-height: 0; border: 0; border-radius: 14px; box-shadow: var(--shadow-lg); }
+.wz-map .map { min-height: 0; }
+.wz-card { padding: 22px 24px; gap: 14px; border: 0; box-shadow: var(--shadow-lg); }
+.wz .input { height: 44px; }
+.wz .ac .ac-lead, .wz .ac .ac-trail { top: 22px; }
+.wz .ac-menu { top: 48px; }
+.wz-who button { height: 42px; }
+.wz-pane { gap: 12px; }
+.wz-me { padding: 10px 14px; border-radius: 12px; }
+.wz-me .av { width: 38px; height: 38px; }
+.wz-places { gap: 8px; }
+.wz-cta.block { height: 50px; }
+.wz-route { padding: 12px 16px; border-radius: 12px; }
+.wz-pref { padding: 12px 14px; gap: 8px; border-radius: 12px; }
+.wz-cars { gap: 10px; }
+.wz-car { grid-template-columns: 138px minmax(0, 1fr) auto; gap: 18px; padding: 10px 18px 10px 10px; border: 0; border-radius: 14px; box-shadow: var(--shadow-lg); }
+.wz-car.on { outline: 2px solid #fff; outline-offset: 2px; }
+.wz-car:hover { transform: none; }
+.wz-car h3 { font-size: 20px; }
+.wz-car .eg { margin: 0 0 6px; font-size: 13.5px; }
+.wz-car .specs { font-size: 13px; gap: 4px 14px; }
+.wz-car .amount { font-size: 22px; }
+.wz-car .wz-cta { height: 38px; margin-top: 6px; padding: 0 18px; font-size: 14px; }
+.wz-cars > .wz-nav .wz-back { color: #fff; }
+.wz-cars > .wz-nav .wz-back:hover { background: rgba(255, 255, 255, 0.14); }
+.wz-count button { width: 34px; height: 34px; font-size: 18px; }
+.wz-count span { min-width: 40px; font-size: 18px; }
+.wz-amenities { grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 8px; }
+.wz-amenities button { padding: 10px 12px; gap: 2px; border-radius: 12px; }
+.wz-amenities button b { font-size: 13px; margin-top: 2px; }
+.wz-amenities .tick { top: 8px; right: 8px; width: 18px; height: 18px; }
+.wz-pet { padding: 10px 14px; border-radius: 12px; }
+.wz .textarea { min-height: 62px; }
+.wz-methods button { padding: 12px 16px; border-radius: 12px; }
+.wz-summary { padding: 18px 20px; border-radius: 14px; }
+.wz-summary .legs { margin: 10px 0 12px; }
+.wz-summary .legs li + li { margin-top: 8px; }
+.wz-summary dl { gap: 6px; padding-top: 12px; }
+.wz-summary .bill { margin-top: 12px; padding-top: 12px; }
+.wz-summary .bill .total .num { font-size: 24px; }
+.wz-nav { margin-top: 2px; }
+
 @media (max-width: 1020px) {
   .wz-body { grid-template-columns: minmax(0, 1fr); }
   .wz-side { position: static; }
-  .wz-map, .wz-map.short { height: 320px; min-height: 0; }
+  .wz-map, .wz-map.short { height: 210px; min-height: 0; }
+  .wz-side { order: 2; }
 }
 @media (max-width: 720px) {
   .wz-steps .lbl { display: none; }
   .wz-steps .bar { margin: 0 8px; }
   .wz-card { padding: 18px; }
-  .wz-head { padding: 22px 18px 20px; }
+  .wz-head { padding: 0; gap: 12px; }
+  .wz-head { justify-content: space-between; }
+  .wz-head .wz-steps { order: 3; flex-basis: 100%; min-width: 0; }
+  .portal-main:has(.wz) { padding-top: 14px; }
   .wz-who button { font-size: 12.5px; gap: 6px; line-height: 1.2; height: 52px; padding: 0 6px; }
   .wz-who button svg { display: none; }
   .wz-when .segmented { align-self: stretch; display: grid; grid-template-columns: 1fr 1fr; }
@@ -203,6 +264,5 @@
 }
 
 /* Logo row inside the photo header (guest booking page, which has no top bar) */
-.wz-head-brand { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 26px; padding-bottom: 20px; border-bottom: 1px solid rgba(255, 255, 255, 0.16); }
 .wz-head-link { display: inline-flex; align-items: center; height: 38px; padding: 0 16px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.35); background: rgba(10, 18, 36, 0.45); font-size: 13.5px; font-weight: 600; color: #fff; white-space: nowrap; }
 .wz-head-link:hover { border-color: #fff; }

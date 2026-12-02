@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import {
   ArrowLeft, ArrowRight, ArrowUpDown, Baby, BatteryCharging, Briefcase, Building2, CalendarDays, Check, Cigarette, Citrus,
-  Clock, Coffee, CreditCard, GlassWater, Landmark, Lock, Luggage, Music, Newspaper, PawPrint, Pencil, Plus, Search,
+  Clock, Coffee, CreditCard, GlassWater, Landmark, Lock, Luggage, Music, Newspaper, PawPrint, Plus, Search,
   ShieldCheck, Sparkles, UserRound, Users, Wifi, Wine, X, Zap,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
@@ -270,16 +270,8 @@ export default function BookingWizard({ user, onCreated, brand }: Props) {
       {/* ── Progress ─────────────────────────────────────────────── */}
       <header className="wz-head on-dark">
         {brand && <div className="wz-head-brand">{brand}</div>}
-        <div className="wz-head-top">
-          <div>
-            <div className="wz-eyebrow">Step {step + 1} of {STEPS.length}</div>
-            <h1 className="wz-title">{TITLES[step][0]}</h1>
-            <p className="wz-sub">{TITLES[step][1]}</p>
-          </div>
-          {step > 0 && (
-            <button type="button" className="wz-edit" onClick={() => go(0)}>Edit journey details <Pencil size={14} /></button>
-          )}
-        </div>
+        {/* The step name is read out to screen readers; on screen the numbered steps carry it. */}
+        <h1 className="wz-sr">{TITLES[step][0]}</h1>
         <ol className="wz-steps">
           {STEPS.map((label, i) => (
             <li key={label} className={i === step ? 'now' : i < step ? 'done' : ''}>
@@ -608,7 +600,7 @@ export default function BookingWizard({ user, onCreated, brand }: Props) {
         {/* ── Map and running summary ─────────────────────────────── */}
         <aside className="wz-side">
           <div className={`wz-map ${step >= 2 ? 'short' : ''}`}>
-            <MapView key={step >= 2 ? 'summary' : 'planning'} routes={mapRoutes} markers={mapMarkers} onSelectRoute={(id) => step === 1 && setRouteIndex(Number(id))}
+            <MapView wheelZoom={false} key={step >= 2 ? 'summary' : 'planning'} routes={mapRoutes} markers={mapMarkers} onSelectRoute={(id) => step === 1 && setRouteIndex(Number(id))}
               fitKey={`${pickup?.lat ?? ''},${pickup?.lng ?? ''}|${dropoff?.lat ?? ''},${dropoff?.lng ?? ''}|${via?.lat ?? ''}|${plan?.routes.length ?? 0}|${step >= 2}`} />
           </div>
           {step > 0 && pickup && dropoff && (

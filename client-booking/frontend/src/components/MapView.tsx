@@ -37,6 +37,8 @@ interface Props {
   followId?: string | number
   className?: string
   style?: React.CSSProperties
+  /** Set false where the map sits inside a scrolling page, so scrolling the page does not zoom the map. */
+  wheelZoom?: boolean
 }
 
 // Keyless street tiles by default. Set VITE_MAP_TILE_URL (and VITE_MAP_TILE_ATTRIBUTION) in
@@ -70,7 +72,7 @@ function icon(m: MapMarker): L.DivIcon {
 }
 
 /** Leaflet map with selectable routes and live-moving markers. */
-export default function MapView({ routes = [], markers = [], onSelectRoute, fitKey, followId, className, style }: Props) {
+export default function MapView({ routes = [], markers = [], onSelectRoute, fitKey, followId, className, style, wheelZoom = true }: Props) {
   const el = useRef<HTMLDivElement>(null)
   const map = useRef<L.Map | null>(null)
   const routeLayer = useRef<L.LayerGroup | null>(null)
@@ -81,17 +83,32 @@ export default function MapView({ routes = [], markers = [], onSelectRoute, fitK
 
   useEffect(() => {
     if (!el.current || map.current) return
-    const m = L.map(el.current, { zoomControl: false, attributionControl: true }).setView([51.5074, -0.1278], 11)
+    const m = L.map(el.current, { zoomControl: false, attributionControl: true, scrollWheelZoom: wheelZoom }).setView([51.5074, -0.1278], 11)
     L.control.zoom({ position: 'bottomright' }).addTo(m)
     L.tileLayer(TILE_URL, { maxZoom: 19, attribution: TILE_ATTRIBUTION }).addTo(m)
     routeLayer.current = L.layerGroup().addTo(m)
     map.current = m
     lastFit.current = '' // a new map starts at the default view, so it must be fitted again
+    // With wheel zoom off, a plain two-finger scroll moves the page. A trackpad pinch (which the browser
+    // reports as a wheel event with ctrlKey) or Ctrl/Cmd + scroll still zooms the map, one level at a time.
+    let pinch = 0
+    const onWheel = (e: WheelEvent) => {
+      if (wheelZoom || !(e.ctrlKey || e.metaKey)) return
+      e.preventDefault()
+      pinch += -e.deltaY
+      if (Math.abs(pinch) < 12) return
+      const next = Math.max(m.getMinZoom(), Math.min(m.getMaxZoom(), m.getZoom() + Math.sign(pinch)))
+      pinch = 0
+      if (next !== m.getZoom()) m.setZoomAround(m.mouseEventToContainerPoint(e), next)
+    }
+    const host = el.current
+    host.addEventListener('wheel', onWheel, { passive: false })
     const observer = new ResizeObserver(() => m.invalidateSize())
     observer.observe(el.current)
     const refs = markerRefs.current
     return () => {
       observer.disconnect()
+      host.removeEventListener('wheel', onWheel)
       m.remove()
       map.current = null
       refs.clear()

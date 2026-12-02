@@ -69,6 +69,17 @@ export interface Ctx {
   focus: (id: number) => void
 }
 
+/** What a pop-up card gets, on top of the usual list helpers. */
+export interface PopupCtx extends Ctx {
+  close: () => void
+  /** Open the usual edit form / delete question for this row (undefined on read-only screens). */
+  edit?: () => void
+  remove?: () => void
+  actions: Action[]
+  run: (action: Action) => void
+  busy: boolean
+}
+
 export interface ResourceConfig {
   title: string
   subtitle?: ReactNode
@@ -88,6 +99,8 @@ export interface ResourceConfig {
   chips?: { field: string; label?: string; values?: string[] }[]
   /** Extra content at the top of the expanded panel. */
   detail?: (row: Row, ctx: Ctx) => ReactNode
+  /** Open the row as a pop-up card instead of expanding it in place. */
+  popup?: (row: Row, ctx: PopupCtx) => ReactNode
   hideGrid?: boolean
   hideKeys?: string[]
   detailTypes?: Record<string, ColType>
@@ -227,6 +240,7 @@ export default function ResourcePage({ config }: { config: ResourceConfig }) {
   const kpis = config.kpis ?? []
   const editable = !!writeUrl && !!config.form
   const actionsFor = (row: Row) => (config.actions ?? []).filter((a) => !a.when || a.when(row))
+  const popupRow = config.popup && openId !== null ? all.find((r) => r.id === openId) ?? null : null
 
   return (
     <div className="stack loose">
@@ -306,12 +320,12 @@ export default function ResourcePage({ config }: { config: ResourceConfig }) {
                   return (
                     <Fragment key={row.id}>
                       <tr id={`row-${row.id}`} className={`clickable ${open ? 'open' : ''} ${config.rowTone?.(row) ? 'tone-' + config.rowTone(row) : ''}`} onClick={() => setOpenId(open ? null : row.id)}>
-                        <td><Chevron open={open} /></td>
+                        <td><Chevron open={open && !config.popup} /></td>
                         {config.columns.map((c) => (
                           <td key={c.key} className={c.align === 'right' || c.type === 'money' || c.type === 'number' ? 'right' : ''}>{cell(row, c)}</td>
                         ))}
                       </tr>
-                      {open && (
+                      {open && !config.popup && (
                         <tr className="detail">
                           <td colSpan={config.columns.length + 1}>
                             <div className="stack loose">
@@ -342,6 +356,16 @@ export default function ResourcePage({ config }: { config: ResourceConfig }) {
           </div>
         )}
       </div>
+
+      {config.popup && popupRow && !editing && !removing && !asking && config.popup(popupRow, {
+        ...ctx,
+        close: () => setOpenId(null),
+        edit: editable ? () => setEditing(popupRow) : undefined,
+        remove: editable && config.canDelete !== false ? () => setRemoving(popupRow) : undefined,
+        actions: actionsFor(popupRow),
+        run: (a) => (a.prompt ? setAsking({ row: popupRow, action: a }) : void patch(popupRow, a.patch(popupRow), a.done)),
+        busy,
+      })}
 
       {adding && config.create && (
         <FormModal url={config.create.url} noun={config.noun} fields={config.create.fields} row={null} hint={config.create.hint}

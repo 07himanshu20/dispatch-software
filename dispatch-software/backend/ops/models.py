@@ -43,6 +43,20 @@ class Driver(models.Model):
     languages = models.CharField(max_length=120, default="English")
     joined_on = models.DateField(null=True, blank=True)
     pin = models.CharField(max_length=128, blank=True)  # hashed sign-in PIN for the driver phone app
+    # Driver profile card (office only)
+    photo = models.FileField(upload_to="driver_photos/", blank=True)
+    date_of_birth = models.DateField(null=True, blank=True)
+    dvla_code = models.CharField(max_length=24, blank=True)  # DVLA "share driving licence" check code
+    licence_points = models.PositiveSmallIntegerField(default=0)
+    claim_last_5y = models.BooleanField(default=False)
+    refused_cover = models.BooleanField(default=False)
+    non_motoring_conviction = models.BooleanField(default=False)
+    driving_since = models.CharField(max_length=5, blank=True)  # MM/YY
+    previous_companies = models.CharField(max_length=255, blank=True)
+    call_sign = models.CharField(max_length=20, blank=True)  # Driver ID / call sign
+    bank_account_number = models.CharField(max_length=20, blank=True)
+    bank_sort_code = models.CharField(max_length=10, blank=True)
+    last_login_at = models.DateTimeField(null=True, blank=True)  # last sign-in to the driver phone app
 
     def __str__(self):
         return self.name
@@ -52,7 +66,11 @@ class DriverDocument(models.Model):
     """A scanned licence, badge, insurance certificate... attached to a driver."""
     KINDS = [("pco_licence", "PCO licence"), ("driving_licence", "Driving licence"), ("dbs", "DBS certificate"),
              ("insurance", "Insurance certificate"), ("mot", "MOT certificate"), ("phv_licence", "PHV vehicle licence"),
-             ("proof_of_address", "Proof of address"), ("other", "Other")]
+             ("proof_of_address", "Proof of address"), ("other", "Other"),
+             # The four document slots on the driver card
+             ("driver_pco", "Driver PCO"), ("driver_pco_1", "Driver PCO 1"), ("driver_ttt", "Driver TTT doc"),
+             ("driver_test_card1", "Driver Test Doc Card1")]
+    CARD_SLOTS = ("driver_pco", "driver_pco_1", "driver_ttt", "driver_test_card1")
 
     driver = models.ForeignKey(Driver, on_delete=models.CASCADE, related_name="documents")
     kind = models.CharField(max_length=20, choices=KINDS, default="other")

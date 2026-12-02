@@ -112,6 +112,8 @@ def login(request):
         return Response({"detail": "Mobile number or PIN is not correct."}, status=status.HTTP_401_UNAUTHORIZED)
     if driver.status == "suspended":
         return Response({"detail": "This account is suspended. Please call the office."}, status=status.HTTP_403_FORBIDDEN)
+    driver.last_login_at = timezone.now()
+    driver.save(update_fields=["last_login_at"])  # shown to the office on the driver card
     return Response({"token": make_token(driver), "driver": me_payload(driver)})
 
 
@@ -268,10 +270,18 @@ def staff_documents(request, driver_id):
                      "has_pin": bool(driver.pin)})
 
 
-@api_view(["GET", "DELETE"])
+@api_view(["GET", "PATCH", "DELETE"])
 @permission_classes([IsDispatchStaff])
 def staff_document(request, pk):
     doc = get_object_or_404(DriverDocument, pk=pk, driver__partner__isnull=True)
+    if request.method == "PATCH":  # change the expiry date
+        expires = request.data.get("expires_on") or None
+        if expires and not re.match(r"^\d{4}-\d{2}-\d{2}$", str(expires)):
+            return Response({"detail": "Enter the expiry date as a date."}, status=status.HTTP_400_BAD_REQUEST)
+        doc.expires_on = expires
+        doc.save(update_fields=["expires_on"])
+        doc.refresh_from_db()
+        return Response(doc_payload(doc))
     if request.method == "DELETE":
         doc.file.delete(save=False)
         doc.delete()

@@ -7,7 +7,7 @@ import { api } from '../../../lib/api'
 import { date, dateTime, humanize, money, shortAddress } from '../../../lib/format'
 import { useSession } from '../../../lib/session'
 import type { Booking, Row } from '../../../lib/types'
-import DriverTools from './driver-tools'
+import DriverCard from './DriverCard'
 import ResourcePage from './ResourcePage'
 import type { Ctx, FormField, ResourceConfig } from './ResourcePage'
 import { daysUntil, num, Stars, sum, today } from './shared'
@@ -59,12 +59,8 @@ const drivers: ResourceConfig = {
   ],
   chips: [{ field: 'status', values: ['available', 'on_job', 'off_duty', 'suspended'] }],
   hideKeys: ['partner', 'lat', 'lng', 'vehicle'], detailLabels: { vehicle: 'Vehicle' },
-  detail: (r) => (
-    <div className="stack">
-      <div className="row wrap"><span className="pill navy plain">{r.vehicle_label || 'No vehicle assigned'}</span><span className="pill plain">{r.languages}</span></div>
-      <DriverTools driver={r} />
-    </div>
-  ),
+  // A driver opens as a pop-up card (profile, bank and app access, documents, recent jobs), not as an expanded row.
+  popup: (r, ctx) => <DriverCard key={r.id} driver={r} ctx={ctx} />,
   form: driverForm,
   actions: [
     { label: 'Set off duty', when: is('status', 'available'), patch: () => ({ status: 'off_duty' }) },

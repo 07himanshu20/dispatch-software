@@ -100,6 +100,37 @@ class Command(BaseCommand):
             f"\nDemo data loaded.\n  Client portal : {CUSTOMER[0]} / {CUSTOMER[1]}\n"
             f"  Dispatch desk : {STAFF[0]} / {STAFF[1]}\n  Open API key  : {api_key}\n"))
 
+    def driver_profiles(self):
+        """Sample values for the driver card. Only fills fields that are still empty."""
+        import random
+        from datetime import date
+
+        companies = ["Addison Lee", "Uber Exec", "Bolt", "Green Tomato Cars", "Blacklane partner fleet", "Carey International",
+                     "Tristar Worldwide", "Brunel Carriage", "Self-employed private hire"]
+        for d in m.Driver.objects.filter(partner__isnull=True).order_by("id"):
+            rnd = random.Random(7000 + d.id)  # same driver, same sample values on every run
+            born = date(rnd.randint(1968, 1996), rnd.randint(1, 12), rnd.randint(1, 28))
+            fill = {
+                "date_of_birth": born,
+                "dvla_code": "".join(rnd.choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(8)),
+                "driving_since": f"{rnd.randint(1, 12):02d}/{(born.year + rnd.randint(18, 22)) % 100:02d}",
+                "previous_companies": ", ".join(rnd.sample(companies, rnd.randint(1, 2))),
+                "call_sign": f"MC{100 + d.id:03d}",
+                "bank_account_number": f"{rnd.randint(10000000, 99999999)}",
+                "bank_sort_code": f"{rnd.randint(10, 99)}-{rnd.randint(10, 99)}-{rnd.randint(10, 99)}",
+            }
+            changed = [k for k, v in fill.items() if not getattr(d, k)]
+            for k in changed:
+                setattr(d, k, fill[k])
+            if not d.joined_on:
+                d.joined_on, changed = date(rnd.randint(2019, 2025), rnd.randint(1, 12), rnd.randint(1, 28)), [*changed, "joined_on"]
+            if "date_of_birth" in changed:  # first fill only: a few drivers carry points or a past claim
+                d.licence_points = rnd.choice([0, 0, 0, 0, 3, 3, 6])
+                d.claim_last_5y = rnd.random() < 0.2
+                changed += ["licence_points", "claim_last_5y"]
+            if changed:
+                d.save(update_fields=changed)
+
     def extras(self):
         """Driver app PINs and sample WhatsApp / email messages. Only adds what is missing."""
         from django.contrib.auth.hashers import make_password
@@ -108,6 +139,7 @@ class Command(BaseCommand):
 
         hashed = make_password(DRIVER_PIN)
         m.Driver.objects.filter(partner__isnull=True, pin="").update(pin=hashed)
+        self.driver_profiles()
         if not Partner.objects.filter(is_house=True).exists() and Plan.objects.exists():
             Partner.objects.create(name="Meridian Chauffeurs (this desk)", kind="operator", contact_name="Dispatch desk",
                                    email=STAFF[0], plan=Plan.objects.order_by("-sort_order").first(), status="active",

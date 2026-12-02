@@ -76,7 +76,7 @@ services:
       - key: REDIS_DB
         value: "1"
       - key: DISPATCH_API_URL     # where the dispatch software app's backend lives
-        value: https://meridian-backend.onrender.com
+        value: https://meridian-backend-x6sl.onrender.com
       - key: DATABASE_URL
         sync: false
       - key: CORS_ALLOWED_ORIGINS # the client booking website's address (Vercel)
