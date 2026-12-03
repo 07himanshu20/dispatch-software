@@ -1,8 +1,8 @@
 /* Shared building blocks for every dispatch-dashboard screen. Styles live in kit.css. */
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowUpRight, ChevronDown } from 'lucide-react'
+import { ArrowUpRight, ChevronDown, X } from 'lucide-react'
 import { StatusPill } from '../components/ui'
 import './kit.css'
 
@@ -15,6 +15,34 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
         {subtitle && <p className="muted" style={{ marginTop: 4 }}>{subtitle}</p>}
       </div>
       {actions && <div className="row wrap">{actions}</div>}
+    </div>
+  )
+}
+
+/**
+ * The pop-up card every list row opens: it slides up over a dimmed page, scrolls inside itself,
+ * and closes with the X, the Esc key or a click outside.
+ */
+export function PopCard({ title, subtitle, badge, onClose, children, footer, size = '' }: { title: ReactNode; subtitle?: ReactNode; badge?: ReactNode; onClose: () => void; children: ReactNode; footer?: ReactNode; size?: '' | 'wide' }) {
+  useEffect(() => {
+    // Esc closes the card, unless a smaller dialog is open on top of it (that one closes first).
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !document.querySelector('.overlay .modal') && onClose()
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+  return (
+    <div className="overlay pop-overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className={`pop ${size}`} role="dialog" aria-modal="true">
+        <div className="pop-top">
+          <div className="grow" style={{ minWidth: 0 }}>
+            <div className="pop-title"><h2 className="truncate">{title}</h2>{badge}</div>
+            {subtitle && <div className="small muted truncate">{subtitle}</div>}
+          </div>
+          <button className="btn ghost icon" onClick={onClose} aria-label="Close"><X size={18} /></button>
+        </div>
+        <div className="pop-body">{children}</div>
+        {footer && <div className="pop-foot">{footer}</div>}
+      </div>
     </div>
   )
 }
@@ -42,11 +70,24 @@ interface KpiProps {
   /** Controlled open state, so only one tile in a row is open at a time. */
   open?: boolean
   onToggle?: () => void
+  /** Make the whole tile a link to the screen that holds the records (no dropdown). */
+  to?: string
 }
 
 /** A headline number. Clicking it opens a dropdown that breaks the number down. */
-export function KpiTile({ label, value, hint, tone = '', items, link, linkLabel = 'View all', children, open, onToggle }: KpiProps) {
+export function KpiTile({ label, value, hint, tone = '', items, link, linkLabel = 'View all', children, open, onToggle, to }: KpiProps) {
   const [inner, setInner] = useState(false)
+  if (to) {
+    return (
+      <div className={`kpi go ${tone}`}>
+        <Link to={to} className="kpi-face" aria-label={`${label}: open the list`}>
+          <span className="section-label">{label}</span>
+          <span className="kpi-value num">{value}</span>
+          <span className="kpi-hint">{hint}<ArrowUpRight size={15} className="kpi-chev" /></span>
+        </Link>
+      </div>
+    )
+  }
   const isOpen = open ?? inner
   const toggle = onToggle ?? (() => setInner((v) => !v))
   const expandable = !!(items || children || link)
@@ -95,13 +136,13 @@ export interface Bar {
  * Single-series vertical bar chart with a hover tooltip. One measure, one hue, one axis.
  * `format` renders values in the tooltip and on the axis.
  */
-export function BarChart({ data, format = (n) => n.toLocaleString('en-GB'), height = 190, onSelect }: { data: Bar[]; format?: (n: number) => string; height?: number; onSelect?: (bar: Bar, index: number) => void }) {
+export function BarChart({ data, format = (n) => n.toLocaleString('en-GB'), height = 190, onSelect, depth = false }: { data: Bar[]; format?: (n: number) => string; height?: number; onSelect?: (bar: Bar, index: number) => void; depth?: boolean }) {
   const [hover, setHover] = useState<number | null>(null)
   const max = Math.max(1, ...data.map((d) => d.value))
   const top = niceCeil(max)
   const every = Math.max(1, Math.ceil(data.length / 8))
   return (
-    <div className="bars" style={{ height }} onMouseLeave={() => setHover(null)}>
+    <div className={depth ? 'bars d3' : 'bars'} style={{ height }} onMouseLeave={() => setHover(null)}>
       <div className="bars-grid" aria-hidden>
         {[1, 0.5, 0].map((f) => (
           <div key={f} className="bars-line"><span className="num">{format(top * f)}</span></div>
@@ -132,11 +173,11 @@ function niceCeil(n: number): number {
 }
 
 /** Ranked horizontal bars for a breakdown (e.g. revenue by vehicle class). Rows are clickable when `onSelect` is given. */
-export function BarList({ data, format = (n) => n.toLocaleString('en-GB'), onSelect }: { data: { label: string; value: number; note?: string }[]; format?: (n: number) => string; onSelect?: (index: number) => void }) {
+export function BarList({ data, format = (n) => n.toLocaleString('en-GB'), onSelect, depth = false }: { data: { label: string; value: number; note?: string }[]; format?: (n: number) => string; onSelect?: (index: number) => void; depth?: boolean }) {
   const max = Math.max(1, ...data.map((d) => d.value))
   if (!data.length) return <div className="small muted">No data for this period.</div>
   return (
-    <div className="barlist">
+    <div className={depth ? 'barlist d3' : 'barlist'}>
       {data.map((d, i) => (
         <button type="button" key={i} className="barlist-row" onClick={() => onSelect?.(i)} disabled={!onSelect}>
           <span className="row between">

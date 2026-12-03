@@ -1,13 +1,13 @@
 /* One config-driven list screen: KPI tiles with drill-down, filter chips, search, sortable
-   table with expandable rows, row actions, create / edit / delete and CSV export. */
-import { Fragment, useEffect, useMemo, useState } from 'react'
+   table whose rows open a pop-up card, row actions, create / edit / delete and CSV export. */
+import { useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ArrowDown, ArrowUp, Download, Pencil, Plus, Search, Trash2 } from 'lucide-react'
-import { Chevron, Empty, Field, Loading, Modal, useLoad, useToast } from '../../../components/ui'
+import { Empty, Field, Loading, Modal, useLoad, useToast } from '../../../components/ui'
 import { api, ApiError } from '../../../lib/api'
 import { humanize } from '../../../lib/format'
 import type { Row } from '../../../lib/types'
-import { KpiTile, PageHeader } from '../../kit'
+import { KpiTile, PageHeader, PopCard } from '../../kit'
 import type { ColType } from './shared'
 import { DetailGrid, downloadCsv, formatValue, plain, scrollToRow, useDebounced } from './shared'
 
@@ -97,9 +97,9 @@ export interface ResourceConfig {
   kpis?: KpiDef[]
   /** Fields offered as filter chips. */
   chips?: { field: string; label?: string; values?: string[] }[]
-  /** Extra content at the top of the expanded panel. */
+  /** Extra content at the top of the row's pop-up card. */
   detail?: (row: Row, ctx: Ctx) => ReactNode
-  /** Open the row as a pop-up card instead of expanding it in place. */
+  /** A purpose-built pop-up card for the row, instead of the standard one. */
   popup?: (row: Row, ctx: PopupCtx) => ReactNode
   hideGrid?: boolean
   hideKeys?: string[]
@@ -130,7 +130,11 @@ export default function ResourcePage({ config }: { config: ResourceConfig }) {
     return res.results
   }, [readUrl, config.load ? '' : q])
 
-  const [chips, setChips] = useState<Record<string, string>>({})
+  // A link such as ?status=available opens the list with that filter chip already on.
+  const [chips, setChips] = useState<Record<string, string>>(() => {
+    const asked = new URLSearchParams(window.location.search)
+    return Object.fromEntries((config.chips ?? []).filter((c) => asked.get(c.field)).map((c) => [c.field, asked.get(c.field)!]))
+  })
   const [sort, setSort] = useState<{ key: string; dir: 1 | -1 } | null>(config.defaultSort ?? null)
   const [openId, setOpenId] = useState<number | null>(null)
   const [openKpi, setOpenKpi] = useState<number | null>(null)
@@ -240,7 +244,8 @@ export default function ResourcePage({ config }: { config: ResourceConfig }) {
   const kpis = config.kpis ?? []
   const editable = !!writeUrl && !!config.form
   const actionsFor = (row: Row) => (config.actions ?? []).filter((a) => !a.when || a.when(row))
-  const popupRow = config.popup && openId !== null ? all.find((r) => r.id === openId) ?? null : null
+  const popupRow = openId !== null ? all.find((r) => r.id === openId) ?? null : null
+  const runAction = (row: Row, a: Action) => (a.prompt ? setAsking({ row, action: a }) : void patch(row, a.patch(row), a.done))
 
   return (
     <div className="stack loose">
@@ -304,7 +309,6 @@ export default function ResourcePage({ config }: { config: ResourceConfig }) {
             <table className="table">
               <thead>
                 <tr>
-                  <th style={{ width: 36 }} />
                   {config.columns.map((c) => (
                     <th key={c.key} className={`sortable ${c.align === 'right' || c.type === 'money' || c.type === 'number' ? 'right' : ''}`} onClick={() => toggleSort(c.key)}
                       aria-sort={sort?.key === c.key ? (sort.dir === 1 ? 'ascending' : 'descending') : undefined}>
@@ -315,57 +319,43 @@ export default function ResourcePage({ config }: { config: ResourceConfig }) {
                 </tr>
               </thead>
               <tbody>
-                {visible.map((row) => {
-                  const open = openId === row.id
-                  return (
-                    <Fragment key={row.id}>
-                      <tr id={`row-${row.id}`} className={`clickable ${open ? 'open' : ''} ${config.rowTone?.(row) ? 'tone-' + config.rowTone(row) : ''}`} onClick={() => setOpenId(open ? null : row.id)}>
-                        <td><Chevron open={open && !config.popup} /></td>
-                        {config.columns.map((c) => (
-                          <td key={c.key} className={c.align === 'right' || c.type === 'money' || c.type === 'number' ? 'right' : ''}>{cell(row, c)}</td>
-                        ))}
-                      </tr>
-                      {open && !config.popup && (
-                        <tr className="detail">
-                          <td colSpan={config.columns.length + 1}>
-                            <div className="stack loose">
-                              {config.detail?.(row, ctx)}
-                              {!config.hideGrid && <DetailGrid row={row} hide={config.hideKeys} types={config.detailTypes} labels={config.detailLabels} />}
-                              {(actionsFor(row).length > 0 || editable) && (
-                                <div className="row wrap detail-actions">
-                                  {actionsFor(row).map((a) => (
-                                    <button key={a.label} className={`btn sm ${a.kind ?? ''}`} disabled={busy}
-                                      onClick={() => (a.prompt ? setAsking({ row, action: a }) : patch(row, a.patch(row), a.done))}>
-                                      {a.label}
-                                    </button>
-                                  ))}
-                                  <span className="grow" />
-                                  {editable && <button className="btn sm" onClick={() => setEditing(row)}><Pencil size={14} /> Edit</button>}
-                                  {editable && config.canDelete !== false && <button className="btn sm danger" onClick={() => setRemoving(row)}><Trash2 size={14} /> Delete</button>}
-                                </div>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      )}
-                    </Fragment>
-                  )
-                })}
+                {visible.map((row) => (
+                  <tr key={row.id} id={`row-${row.id}`} className={`clickable ${openId === row.id ? 'open' : ''} ${config.rowTone?.(row) ? 'tone-' + config.rowTone(row) : ''}`}
+                    onClick={() => setOpenId(row.id)} title={`Open ${config.noun}`}>
+                    {config.columns.map((c) => (
+                      <td key={c.key} className={c.align === 'right' || c.type === 'money' || c.type === 'number' ? 'right' : ''}>{cell(row, c)}</td>
+                    ))}
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
         )}
       </div>
 
-      {config.popup && popupRow && !editing && !removing && !asking && config.popup(popupRow, {
+      {popupRow && !editing && !removing && !asking && (config.popup ? config.popup(popupRow, {
         ...ctx,
         close: () => setOpenId(null),
         edit: editable ? () => setEditing(popupRow) : undefined,
         remove: editable && config.canDelete !== false ? () => setRemoving(popupRow) : undefined,
         actions: actionsFor(popupRow),
-        run: (a) => (a.prompt ? setAsking({ row: popupRow, action: a }) : void patch(popupRow, a.patch(popupRow), a.done)),
+        run: (a) => runAction(popupRow, a),
         busy,
-      })}
+      }) : (
+        <PopCard key={popupRow.id} title={config.titleOf(popupRow)} subtitle={config.subtitleOf?.(popupRow)} onClose={() => setOpenId(null)}
+          badge={popupRow.status ? formatValue(popupRow.status, 'status', popupRow.status_label) : undefined}
+          footer={(actionsFor(popupRow).length > 0 || editable) ? <>
+            {actionsFor(popupRow).map((a) => (
+              <button key={a.label} className={`btn sm ${a.kind ?? ''}`} disabled={busy} onClick={() => runAction(popupRow, a)}>{a.label}</button>
+            ))}
+            <span className="grow" />
+            {editable && <button className="btn sm" onClick={() => setEditing(popupRow)}><Pencil size={14} /> Edit</button>}
+            {editable && config.canDelete !== false && <button className="btn sm danger" onClick={() => setRemoving(popupRow)}><Trash2 size={14} /> Delete</button>}
+          </> : undefined}>
+          {config.detail?.(popupRow, ctx)}
+          {!config.hideGrid && <DetailGrid row={popupRow} hide={config.hideKeys} types={config.detailTypes} labels={config.detailLabels} />}
+        </PopCard>
+      ))}
 
       {adding && config.create && (
         <FormModal url={config.create.url} noun={config.noun} fields={config.create.fields} row={null} hint={config.create.hint}

@@ -2,12 +2,13 @@
 from django.conf import settings
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
+from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
 from . import geo, services
 from .models import AMENITIES, AMENITY_PRICES, PET_SURCHARGE, VEHICLE_CLASSES
-from .serializers import PlaceSerializer
+from .serializers import MAX_STOPS, PlaceSerializer
 
 
 def meta_payload():
@@ -43,6 +44,16 @@ def places(request):
                         status=status.HTTP_503_SERVICE_UNAVAILABLE)
 
 
+def checked_stops(data):
+    """The stops sent with a route request, validated. An empty list when there are none."""
+    raw = data.get("stops") or []
+    if not isinstance(raw, list) or len(raw) > MAX_STOPS:
+        raise ValidationError({"stops": f"A journey can have up to {MAX_STOPS} stops."})
+    form = PlaceSerializer(data=raw, many=True)
+    form.is_valid(raise_exception=True)
+    return [dict(s) for s in form.validated_data]
+
+
 def plan_payload(data):
     """Route options with a fare for each, for the chosen party and extras."""
     pickup, dropoff = data["pickup"], data["dropoff"]
@@ -52,7 +63,7 @@ def plan_payload(data):
         vehicle_class = services.class_for_guests(guests)
     amenities = [a for a in data.get("amenities") or [] if a in dict(AMENITIES)]
     plan = geo.plan_routes((pickup["lat"], pickup["lng"]), (dropoff["lat"], dropoff["lng"]),
-                           data.get("route_preference") or "", pickup["label"], dropoff["label"])
+                           data.get("route_preference") or "", pickup["label"], dropoff["label"], stops=checked_stops(data))
     def fare(route, code):
         return float(services.quote(route["distance_m"], route["duration_s"], code, amenities, bool(data.get("has_pet"))))
 

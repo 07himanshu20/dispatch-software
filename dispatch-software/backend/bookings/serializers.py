@@ -6,6 +6,7 @@ from rest_framework import serializers
 from .models import AMENITIES, AMENITY_KEYS, VEHICLE_CLASSES, Booking
 
 AMENITY_LABELS = dict(AMENITIES)
+MAX_STOPS = 5
 
 
 class PlaceSerializer(serializers.Serializer):
@@ -20,6 +21,7 @@ class BookingCreateSerializer(serializers.Serializer):
     passenger_email = serializers.EmailField(required=False, allow_blank=True)
     pickup = PlaceSerializer()
     dropoff = PlaceSerializer()
+    stops = PlaceSerializer(many=True, required=False)  # places to call at on the way, in order
     has_pet = serializers.BooleanField(default=False)
     pet_details = serializers.CharField(max_length=120, required=False, allow_blank=True)
     amenities = serializers.ListField(child=serializers.ChoiceField(choices=sorted(AMENITY_KEYS)), default=list)
@@ -43,6 +45,8 @@ class BookingCreateSerializer(serializers.Serializer):
         p, d = data["pickup"], data["dropoff"]
         if abs(p["lat"] - d["lat"]) < 1e-4 and abs(p["lng"] - d["lng"]) < 1e-4:
             raise serializers.ValidationError({"dropoff": "Pickup and drop-off cannot be the same place."})
+        if len(data.get("stops") or []) > MAX_STOPS:
+            raise serializers.ValidationError({"stops": f"A journey can have up to {MAX_STOPS} stops."})
         data["amenities"] = sorted(set(data.get("amenities", [])))
         return data
 

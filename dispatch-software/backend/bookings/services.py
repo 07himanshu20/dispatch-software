@@ -68,8 +68,9 @@ def create_booking(data, *, customer=None, partner=None, source=Booking.Source.P
     vehicle_class = data.get("vehicle_class") or class_for_guests(guests)
     if VEHICLE_CLASSES[vehicle_class]["seats"] < guests:
         vehicle_class = class_for_guests(guests)
+    stops = [{"label": s["label"], "lat": s["lat"], "lng": s["lng"]} for s in data.get("stops") or []]
     plan = geo.plan_routes((pickup["lat"], pickup["lng"]), (dropoff["lat"], dropoff["lng"]),
-                           data.get("route_preference", ""), pickup["label"], dropoff["label"])
+                           data.get("route_preference", ""), pickup["label"], dropoff["label"], stops=stops)
     index = data.get("route_index")
     route = plan["routes"][index if index is not None and 0 <= index < len(plan["routes"]) else plan["selected"]]
     amenities = data.get("amenities", [])
@@ -79,7 +80,7 @@ def create_booking(data, *, customer=None, partner=None, source=Booking.Source.P
         passenger_name=data["passenger_name"], passenger_phone=data["passenger_phone"],
         passenger_email=data.get("passenger_email") or (customer.email if customer else ""),
         pickup_address=pickup["label"], pickup_lat=pickup["lat"], pickup_lng=pickup["lng"],
-        dropoff_address=dropoff["label"], dropoff_lat=dropoff["lat"], dropoff_lng=dropoff["lng"],
+        dropoff_address=dropoff["label"], dropoff_lat=dropoff["lat"], dropoff_lng=dropoff["lng"], stops=stops,
         has_pet=data.get("has_pet", False), pet_details=data.get("pet_details", ""),
         amenities=amenities, guests=guests, vehicle_class=vehicle_class,
         booking_type="now" if is_now else "scheduled",

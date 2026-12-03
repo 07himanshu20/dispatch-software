@@ -55,7 +55,6 @@ export default function Dashboard() {
   const toast = useToast()
   const { bookingVersion, connected, inboxVersion } = useLive()
   const { data, loading, error, reload } = useLoad(() => api<DashboardData>('/api/dispatch/dashboard/'), [])
-  const [openKpi, setOpenKpi] = useState<string | null>(null)
   const [measure, setMeasure] = useState<'bookings' | 'revenue'>('bookings')
   const [allocating, setAllocating] = useState('')
 
@@ -66,12 +65,6 @@ export default function Dashboard() {
     const timer = window.setInterval(reload, 30000)
     return () => window.clearInterval(timer)
   }, [reload])
-  useEffect(() => {
-    if (!openKpi) return
-    const close = (e: MouseEvent) => !(e.target as HTMLElement).closest('.kpi') && setOpenKpi(null)
-    document.addEventListener('mousedown', close)
-    return () => document.removeEventListener('mousedown', close)
-  }, [openKpi])
 
   if (loading && !data) return <Loading label="Loading the overview…" />
   if (error && !data) return <div className="alert bad">{error} <button className="link" onClick={reload}>Try again</button></div>
@@ -107,19 +100,11 @@ export default function Dashboard() {
           </>
         } />
 
-      <div className="grid c4">
+      {/* Each tile opens the screen that lists the records behind its number. */}
+      <div className="grid c4 kpi-tight">
         {data.kpis.map((k) => (
           <KpiTile key={k.key} label={k.label} hint={k.hint} tone={k.tone === 'ok' ? '' : (k.tone ?? '')}
-            value={k.format === 'money' ? money(k.value, cur, 0) : number(k.value)}
-            open={openKpi === k.key} onToggle={() => setOpenKpi((o) => (o === k.key ? null : k.key))}
-            link={k.link} linkLabel={`Open ${k.label.toLowerCase()}`}
-            items={k.items.map((it) => ({
-              title: it.reference ? `${it.reference} · ${it.title}` : it.title,
-              subtitle: it.subtitle,
-              value: k.key === 'revenue' ? money(it.value, cur) : it.value,
-              status: k.key === 'revenue' ? undefined : it.status,
-              onClick: () => navigate(it.message ? `/dispatch/inbox?m=${it.message}` : it.reference ? bookingLink(it.reference, it.status) : k.link),
-            }))} />
+            value={k.format === 'money' ? money(k.value, cur, 0) : number(k.value)} to={k.link} />
         ))}
       </div>
 
@@ -138,7 +123,7 @@ export default function Dashboard() {
             </div>
           </div>
           <div className="card-body">
-            <BarChart height={306}
+            <BarChart depth height={306}
               data={data.daily.map((d) => ({ label: dayLabel(d.date), title: dayTitle(d.date), value: d[measure] }))}
               format={(n) => (measure === 'revenue' ? money(n, cur, 0) : number(n))}
               onSelect={(_, i) => navigate(`/dispatch/cleared?date_from=${data.daily[i].date}&date_to=${data.daily[i].date}`)} />
@@ -226,7 +211,7 @@ export default function Dashboard() {
         <div className="card">
           <div className="card-head"><h3>By status</h3><span className="small muted">Last 30 days</span></div>
           <div className="card-body">
-            <BarList data={data.by_status.map((s) => ({ label: s.label, value: s.count }))}
+            <BarList depth data={data.by_status.map((s) => ({ label: s.label, value: s.count }))}
               onSelect={(i) => {
                 const s = data.by_status[i].key
                 navigate(`/dispatch/${CLEARED.includes(s) ? 'cleared' : 'bookings'}?status=${s}`)
@@ -236,14 +221,14 @@ export default function Dashboard() {
         <div className="card">
           <div className="card-head"><h3>By booking source</h3><span className="small muted">Last 30 days</span></div>
           <div className="card-body">
-            <BarList data={data.by_source.map((s) => ({ label: s.label, value: s.count }))}
+            <BarList depth data={data.by_source.map((s) => ({ label: s.label, value: s.count }))}
               onSelect={(i) => navigate(`/dispatch/cleared?source=${data.by_source[i].key}`)} />
           </div>
         </div>
         <div className="card">
           <div className="card-head"><h3>By vehicle class</h3><span className="small muted">Last 30 days</span></div>
           <div className="card-body">
-            <BarList data={data.by_class.map((s) => ({ label: s.label, value: s.count }))}
+            <BarList depth data={data.by_class.map((s) => ({ label: s.label, value: s.count }))}
               onSelect={(i) => navigate(`/dispatch/cleared?class=${data.by_class[i].key}`)} />
           </div>
         </div>

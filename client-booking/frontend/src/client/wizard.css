@@ -236,6 +236,21 @@
 .wz-summary .bill .total .num { font-size: 24px; }
 .wz-nav { margin-top: 2px; }
 
+/* Route step while the routes are being worked out */
+.wz-wait { align-items: center; text-align: center; gap: 8px; padding-top: 44px; padding-bottom: 44px; }
+.wz-wait .wz-nav, .wz-wait .alert { align-self: stretch; text-align: left; }
+a.wz-back { text-decoration: none; }
+/* Passengers: the counter and the child seat sit side by side */
+.wz-party { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.wz-seat { position: relative; display: inline-flex; align-items: center; gap: 10px; height: 46px; padding: 0 14px 0 12px; border-radius: 999px; border: 1.5px solid var(--line); background: var(--surface); color: var(--ink-2); text-align: left; transition: border-color .15s, background .15s; }
+.wz-seat:hover { border-color: #b5bed1; }
+.wz-seat .tick { width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid #c2cadb; display: inline-flex; align-items: center; justify-content: center; color: #fff; }
+.wz-seat b { display: block; font-size: 13.5px; line-height: 1.15; color: var(--ink); }
+.wz-seat small { display: block; font-size: 11.5px; color: var(--muted); }
+.wz-seat.on { border-color: var(--navy-950); background: var(--ivory); }
+.wz-seat.on .tick { background: var(--navy-950); border-color: var(--navy-950); }
+.wz-summary .legs li.v::before { width: 9px; height: 9px; left: 1px; top: 6px; border-width: 1.5px; border-color: rgba(255, 255, 255, 0.7); }
+
 @media (max-width: 1020px) {
   .wz-body { grid-template-columns: minmax(0, 1fr); }
   .wz-side { position: static; }

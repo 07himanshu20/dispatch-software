@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import {
+  CalendarDays,
   Banknote, Bell, CalendarPlus, CarFront, CheckCheck, ChevronDown, ClipboardList, ExternalLink, Handshake, Inbox, KeyRound,
   LayoutDashboard, LifeBuoy, Lock, LogOut, Mail, MapPin, Menu, MessageCircle, Network, RefreshCw, Search, Share2, ShieldCheck, Smartphone, Users, X,
 } from 'lucide-react'
@@ -328,7 +329,25 @@ function TopBar({ onMenu }: { onMenu: () => void }) {
   const [userOpen, setUserOpen] = useState(false)
   const userRef = useClickOutside<HTMLDivElement>(() => setUserOpen(false))
 
-  const today = new Date().toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' })
+  // The date in the top bar opens a calendar. Picking a day lists that day's pickups, every status.
+  const dateInput = useRef<HTMLInputElement>(null)
+  const location = useLocation()
+  const goTo = useNavigate()
+  const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  const todayIso = isoDay(new Date())
+  const urlQuery = new URLSearchParams(location.search)
+  const pickedIso = location.pathname.endsWith('/bookings') && ['day', 'today'].includes(urlQuery.get('when') ?? '') ? (urlQuery.get('date_from') || todayIso) : todayIso
+  const shownDate = new Date(pickedIso + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' })
+  const openCalendar = () => {
+    const input = dateInput.current
+    if (!input) return
+    if (typeof input.showPicker === 'function') input.showPicker()
+    else input.focus()
+  }
+  const pickDay = (iso: string) => {
+    if (!iso) return
+    goTo(`/dispatch/bookings?when=${iso === todayIso ? 'today' : 'day'}&date_from=${iso}&date_to=${iso}`)
+  }
 
   return (
     <header className="dx-top">
@@ -370,7 +389,11 @@ function TopBar({ onMenu }: { onMenu: () => void }) {
         )}
       </div>
       <div className="grow" />
-      <div className="dx-date">{today}</div>
+      <button type="button" className="dx-date" onClick={openCalendar} aria-label={`${shownDate}. Choose a date to see its bookings`} title="Choose a date to see its bookings">
+        <CalendarDays size={16} />
+        {shownDate}
+        <input ref={dateInput} type="date" value={pickedIso} onChange={(e) => pickDay(e.target.value)} tabIndex={-1} aria-hidden />
+      </button>
       <div className="dx-pop" ref={bellRef}>
         <button className="dx-bell" aria-label={`Notifications, ${unread} unread`} aria-expanded={bellOpen}
           onClick={() => {

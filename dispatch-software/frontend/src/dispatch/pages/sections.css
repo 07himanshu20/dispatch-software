@@ -23,7 +23,7 @@
 .table input[type='checkbox'] { width: 16px; height: 16px; accent-color: var(--accent); }
 .stars { display: inline-flex; gap: 1px; color: #cdd4e2; }
 .stars .on { color: #d99a1c; }
-.quote { font-size: 15px; line-height: 1.55; color: var(--ink-2); max-width: 70ch; }
+.quote { font-size: calc(15px * var(--fs, 1)); line-height: 1.55; color: var(--ink-2); max-width: 70ch; }
 .grid.c2.wide-left { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
 @media (max-width: 980px) { .grid.c2.wide-left { grid-template-columns: minmax(0, 1fr); } }
 
@@ -32,7 +32,7 @@
 td .invoice-sheet { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; max-width: 860px; }
 .invoice-totals { align-self: flex-end; width: min(300px, 100%); display: flex; flex-direction: column; gap: 6px; }
 .invoice-totals > div { display: flex; justify-content: space-between; gap: 16px; }
-.invoice-totals .grand { padding-top: 8px; margin-top: 2px; border-top: 2px solid var(--ink); font-weight: 700; font-size: 16px; }
+.invoice-totals .grand { padding-top: 8px; margin-top: 2px; border-top: 2px solid var(--ink); font-weight: 700; font-size: calc(16px * var(--fs, 1)); }
 .invoice-builder { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(300px, 1fr); gap: 16px; align-items: start; }
 .invoice-builder .sticky { position: sticky; top: 16px; }
 @media (max-width: 1080px) { .invoice-builder { grid-template-columns: minmax(0, 1fr); } .invoice-builder .sticky { position: static; } }
@@ -73,10 +73,10 @@ td .invoice-sheet { background: var(--surface); border: 1px solid var(--line); b
 .plan.open { border-color: var(--navy-600); }
 .plan-face { display: flex; flex-direction: column; gap: 10px; text-align: left; border: 0; background: none; padding: 20px; border-radius: var(--radius); flex: 1; }
 .plan-face:hover { background: var(--surface-2); }
-.plan-name { font-size: 16px; font-weight: 700; }
-.plan-price .num { font-size: 30px; font-weight: 700; letter-spacing: -0.02em; }
+.plan-name { font-size: calc(16px * var(--fs, 1)); font-weight: 700; }
+.plan-price .num { font-size: calc(30px * var(--fs, 1)); font-weight: 700; letter-spacing: -0.02em; }
 .plan-stats { display: flex; flex-direction: column; gap: 2px; padding: 10px 0; border-top: 1px solid var(--line-2); border-bottom: 1px solid var(--line-2); }
-.plan-features { display: flex; flex-direction: column; gap: 6px; font-size: 13px; flex: 1; }
+.plan-features { display: flex; flex-direction: column; gap: 6px; font-size: calc(13px * var(--fs, 1)); flex: 1; }
 .plan-features .tick { color: var(--ok); flex-shrink: 0; margin-top: 2px; }
 .plan-members { padding: 6px 10px 12px; border-top: 1px solid var(--line-2); display: flex; flex-direction: column; }
 .meter { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; margin-top: 5px; }
@@ -88,11 +88,11 @@ td .invoice-sheet { background: var(--surface); border: 1px solid var(--line); b
 .key-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
 .key-row.revoked { opacity: 0.6; }
 .secret { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 10px; background: var(--navy-900); color: #fff; }
-.secret code { flex: 1; overflow-wrap: anywhere; font-size: 13px; }
+.secret code { flex: 1; overflow-wrap: anywhere; font-size: calc(13px * var(--fs, 1)); }
 .quickstart { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 24px; }
 @media (max-width: 1080px) { .quickstart { grid-template-columns: minmax(0, 1fr); } }
 .code { border-radius: 10px; background: var(--navy-950); color: #dbe4f5; overflow: hidden; }
-.code-head { padding: 8px 8px 8px 14px; font-size: 12.5px; color: #a4b3d1; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+.code-head { padding: 8px 8px 8px 14px; font-size: calc(12.5px * var(--fs, 1)); color: #a4b3d1; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
 .code .code-copy { color: #dbe4f5; }
 .code .code-copy:hover { background: rgba(255, 255, 255, 0.1); }
 .code pre { margin: 0; padding: 14px; font: 12.5px/1.6 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }

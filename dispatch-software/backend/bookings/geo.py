@@ -302,14 +302,37 @@ def _uses(route, term):
     return any(re.search(rf"\b{re.escape(term)}\b", road, re.I) for road in route["roads"])
 
 
-def plan_routes(pickup, dropoff, preference="", pickup_label="", dropoff_label=""):
+def plan_routes(pickup, dropoff, preference="", pickup_label="", dropoff_label="", stops=None):
     """Route options between two (lat, lng) points, honouring a free-text preference.
+
+    ``stops`` is an optional list of places ({"label", "lat", "lng"}) the passenger wants to call at,
+    in the order they gave them. With stops there is one route: the one that visits them all.
 
     Returns {"routes": [...], "selected": index, "note": text explaining how the
     preference was applied (or why it could not be)}.
     """
+    stops = list(stops or [])
+    if stops:
+        key = digest("plan-stops", [round(c, 5) for c in (*pickup, *dropoff)], [(round(s["lat"], 5), round(s["lng"], 5)) for s in stops])
+        return cached("geo", key, 900, lambda: _plan_through(pickup, dropoff, stops))
     key = digest("plan", [round(c, 5) for c in (*pickup, *dropoff)], (preference or "").lower().strip())
     return cached("geo", key, 900, lambda: _plan(pickup, dropoff, preference, pickup_label, dropoff_label))
+
+
+def stop_name(stop):
+    return stop.get("name") or stop["label"].split(",")[0].strip()
+
+
+def _plan_through(pickup, dropoff, stops):
+    """The single route that calls at every stop, in the passenger's order."""
+    route = dict(osrm_routes([pickup, *[(s["lat"], s["lng"]) for s in stops], dropoff], alternatives=False)[0])
+    names = [stop_name(s) for s in stops]
+    route["label"] = "Via " + ", ".join(names)
+    route["via"] = [{"name": n, "lat": s["lat"], "lng": s["lng"]} for n, s in zip(names, stops)]
+    route["index"] = 0
+    count = "1 stop" if len(stops) == 1 else f"{len(stops)} stops"
+    return {"routes": [route], "selected": 0, "note": f"Your route calls at {count} on the way: {', '.join(names)}.",
+            "understood": {"via": names, "avoid": [], "goal": None}}
 
 
 def _plan(pickup, dropoff, preference, pickup_label, dropoff_label):

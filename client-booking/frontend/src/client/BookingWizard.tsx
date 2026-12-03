@@ -1,13 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, Navigate } from 'react-router-dom'
 import {
-  ArrowLeft, ArrowRight, ArrowUpDown, Baby, BatteryCharging, Briefcase, Building2, CalendarDays, Check, Cigarette, Citrus,
-  Clock, Coffee, CreditCard, GlassWater, Landmark, Lock, Luggage, Music, Newspaper, PawPrint, Plus, Search,
-  ShieldCheck, Sparkles, UserRound, Users, Wifi, Wine, X, Zap,
+  ArrowLeft, ArrowRight, Baby, BatteryCharging, Briefcase, Building2, Check, Cigarette, Citrus,
+  Coffee, CreditCard, GlassWater, Landmark, Lock, Luggage, Music, Newspaper, PawPrint,
+  ShieldCheck, Sparkles, UserRound, Users, Wifi, Wine,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import AddressInput from '../components/AddressInput'
 import MapView from '../components/MapView'
 import type { MapMarker, MapRoute } from '../components/MapView'
 import { Field, Spinner, useLoad } from '../components/ui'
@@ -31,10 +30,9 @@ interface Props {
   onCreated: (booking: Booking, notifications?: BookingNotifications) => void
 }
 
-const BASE_STEPS = ['Journey', 'Route', 'Vehicle', 'Preferences', 'Payment']
+const BASE_STEPS = ['Route', 'Vehicle', 'Preferences', 'Payment']
 const ACCOUNT_TITLE = ['Your details', 'Log in or create an account so we can confirm the booking and keep you updated.']
 const BASE_TITLES = [
-  ['Where may we take you?', 'Tell us the journey. Your fare is fixed and shown before you confirm.'],
   ['Choose your route', 'Pick the way you would like to travel, or describe it in your own words.'],
   ['Select your vehicle', 'Every vehicle comes with a professional chauffeur. Prices are for the whole car.'],
   ['Tailor your journey', 'Tell us who is travelling and what you would like waiting in the car.'],
@@ -50,66 +48,70 @@ const BANKS = ['Barclays', 'HSBC', 'Lloyds Bank', 'NatWest', 'Santander', 'Natio
 
 const pad = (n: number) => String(n).padStart(2, '0')
 const dateInput = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-const timeInput = (d: Date) => `${pad(d.getHours())}:${pad(Math.floor(d.getMinutes() / 5) * 5)}`
 const placeName = (p: Place) => p.name || shortAddress(p.label)
 
-export interface JourneyDraft { pickup: Place | null; dropoff: Place | null; day?: string; clock?: string }
+export interface JourneyDraft { pickup: Place | null; dropoff: Place | null; stops?: Place[]; day?: string; clock?: string }
 const DRAFT_KEY = 'meridian.journey-draft'
-/** The homepage booking box hands its answers to the wizard through the browser's session storage. */
+export const MAX_STOPS = 5
+/** Earliest pickup the desk accepts: this many minutes from now. */
+export const LEAD_MINUTES = 10
+export const dayInput = dateInput
+/** The homepage booking bar hands its answers to the booking steps through the browser's session storage. */
 export function saveDraft(draft: JourneyDraft) {
-  try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft)) } catch { /* private window: the wizard simply starts empty */ }
+  try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft)) } catch { /* private window: the steps send the visitor back to the form */ }
 }
-function takeDraft(): JourneyDraft | null {
+/** The journey last entered in the booking bar, so "Change journey" returns to a filled-in form. */
+export function readDraft(): JourneyDraft | null {
   try {
     const raw = sessionStorage.getItem(DRAFT_KEY)
-    if (!raw) return null
-    sessionStorage.removeItem(DRAFT_KEY)
-    return JSON.parse(raw) as JourneyDraft
+    return raw ? (JSON.parse(raw) as JourneyDraft) : null
   } catch { return null }
 }
+export function clearDraft() {
+  try { sessionStorage.removeItem(DRAFT_KEY) } catch { /* nothing to clear */ }
+}
 
-/** Step-by-step booking: journey → route → vehicle → preferences → (account, for visitors) → payment. One step is on screen at a time. */
+/**
+ * Step-by-step booking: route → vehicle → preferences → (account, for visitors) → payment. One step is on screen at a time.
+ * The journey itself (addresses, stops, date and time) is entered in the booking bar on the homepage.
+ */
 export default function BookingWizard({ user, onCreated, brand }: Props) {
   const { data: meta } = useLoad<Meta>(() => api('/api/meta/', { anonymous: true }))
   const [step, setStep] = useState(0)
   const [reached, setReached] = useState(0) // furthest step unlocked so far
   // A visitor who starts without an account gets one extra step, just before payment.
   const [needsAccount] = useState(!user)
-  const ACCOUNT = needsAccount ? 4 : -1
-  const PAY = needsAccount ? 5 : 4
-  const STEPS = needsAccount ? [...BASE_STEPS.slice(0, 4), 'Account', 'Payment'] : BASE_STEPS
-  const TITLES = needsAccount ? [...BASE_TITLES.slice(0, 4), ACCOUNT_TITLE, BASE_TITLES[4]] : BASE_TITLES
+  const ACCOUNT = needsAccount ? 3 : -1
+  const PAY = needsAccount ? 4 : 3
+  const STEPS = needsAccount ? [...BASE_STEPS.slice(0, 3), 'Account', 'Payment'] : BASE_STEPS
+  const TITLES = needsAccount ? [...BASE_TITLES.slice(0, 3), ACCOUNT_TITLE, BASE_TITLES[3]] : BASE_TITLES
   const [accountMode, setAccountMode] = useState<'login' | 'signup'>('signup')
 
-  // Step 1 — journey
+  // The journey, as entered in the homepage booking bar
+  const [draft] = useState(readDraft)
+  const pickup = draft?.pickup ?? null
+  const dropoff = draft?.dropoff ?? null
+  const stops = useMemo(() => draft?.stops ?? [], [draft])
+  const when = useMemo(() => (draft?.day ? new Date(`${draft.day}T${draft.clock || '09:00'}`) : null), [draft])
+  // Who is travelling (asked with the preferences)
   const [who, setWho] = useState<'me' | 'other'>('me')
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
-  const [email, setEmail] = useState('')
-  const [draft] = useState(takeDraft) // journey started in the homepage booking box, if any
-  const [pickup, setPickup] = useState<Place | null>(draft?.pickup ?? null)
-  const [dropoff, setDropoff] = useState<Place | null>(draft?.dropoff ?? null)
-  const [via, setVia] = useState<Place | null>(null)
-  const [showVia, setShowVia] = useState(false)
-  const [kind, setKind] = useState<'now' | 'scheduled'>(draft?.day ? 'scheduled' : 'now')
-  const soon = useMemo(() => new Date(Date.now() + 2 * 3600 * 1000), [])
-  const [day, setDay] = useState(() => draft?.day || dateInput(soon))
-  const [clock, setClock] = useState(() => draft?.clock || timeInput(soon))
-  // Step 2 — route
+  // Route
   const [plan, setPlan] = useState<RoutePlan | null>(null)
   const [routeIndex, setRouteIndex] = useState(0)
   const [prefText, setPrefText] = useState('')
   const [pref, setPref] = useState('')
-  const [planning, setPlanning] = useState(false)
-  // Step 3 — vehicle
+  const [planning, setPlanning] = useState(true)
+  // Vehicle
   const [vehicle, setVehicle] = useState('')
-  // Step 4 — preferences
+  // Preferences
   const [guests, setGuests] = useState(1)
   const [amenities, setAmenities] = useState<string[]>([])
   const [hasPet, setHasPet] = useState(false)
   const [petDetails, setPetDetails] = useState('')
   const [notes, setNotes] = useState('')
-  // Step 5 — payment
+  // Payment
   const [method, setMethod] = useState<'card' | 'netbanking'>('card')
   const [cardType, setCardType] = useState<'credit' | 'debit'>('credit')
   const [card, setCard] = useState({ number: '', holder: '', expiry: '', cvv: '' })
@@ -123,7 +125,6 @@ export default function BookingWizard({ user, onCreated, brand }: Props) {
   const route = plan?.routes[routeIndex] ?? null
   const classes = meta?.vehicle_classes ?? []
   const car = classes.find((v) => v.key === vehicle) ?? null
-  const when = kind === 'scheduled' ? new Date(`${day}T${clock}`) : null
 
   const baseFare = route && vehicle ? route.fares[vehicle] : null
   const extras = useMemo(
@@ -133,18 +134,13 @@ export default function BookingWizard({ user, onCreated, brand }: Props) {
   const total = baseFare === null ? null
     : baseFare + extras.reduce((sum, a) => sum + a.price, 0) + (hasPet ? meta?.pet_surcharge ?? 0 : 0)
 
-  // Anything that changes the journey makes the later steps out of date.
-  useEffect(() => {
-    setPlan(null)
-    setReached(0)
-  }, [pickup, dropoff])
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }, [step])
   // A message about a field goes away as soon as the passenger starts correcting it.
   useEffect(() => {
     setErrors({})
-  }, [who, name, phone, pickup, dropoff, via, showVia, kind, day, clock, method, cardType, card, bank])
+  }, [who, name, phone, method, cardType, card, bank])
 
   const go = (n: number) => {
     setErrors({})
@@ -158,7 +154,7 @@ export default function BookingWizard({ user, onCreated, brand }: Props) {
     setPlanning(true)
     setFormError('')
     try {
-      const data = await api<RoutePlan>('/api/routes/plan/', { body: { pickup, dropoff, guests: 1, route_preference: preference } })
+      const data = await api<RoutePlan>('/api/routes/plan/', { body: { pickup, dropoff, stops, guests: 1, route_preference: preference } })
       setPlan(data)
       setRouteIndex(data.selected)
       setPref(preference)
@@ -172,36 +168,33 @@ export default function BookingWizard({ user, onCreated, brand }: Props) {
     }
   }
 
-  // ── Step 1 → 2 ──────────────────────────────────────────────────────
-  const searchRide = async () => {
+  // The routes are worked out as soon as the page opens.
+  useEffect(() => {
+    void loadPlan('')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // ── Preferences → next ──────────────────────────────────────────────
+  const leavePreferences = () => {
     const errs: Record<string, string> = {}
     if (who === 'other') {
       if (!name.trim()) errs.passenger_name = 'Enter the passenger name.'
       if (!PHONE.test(phone.trim())) errs.passenger_phone = 'Enter a valid mobile number.'
     } else if (user && !PHONE.test(user.phone.trim())) errs.me = 'Your profile has no valid mobile number. Please add one in My profile.'
-    if (!pickup) errs.pickup = 'Choose a pickup address from the suggestions.'
-    if (!dropoff) errs.dropoff = 'Choose a drop-off address from the suggestions.'
-    if (showVia && !via) errs.via = 'Choose the stop from the suggestions, or remove it.'
-    if (when && !(when.getTime() >= Date.now() + 10 * 60 * 1000)) errs.scheduled_at = 'Choose a time at least 10 minutes from now.'
     setErrors(errs)
-    if (Object.keys(errs).length) return
-    const preference = via ? `via ${placeName(via)}` : plan ? pref : ''
-    if ((plan && preference === pref) || (await loadPlan(preference))) go(1)
+    if (!Object.keys(errs).length) go(user ? PAY : ACCOUNT)
   }
 
-  const swap = () => {
-    setPickup(dropoff)
-    setDropoff(pickup)
-  }
   const pickVehicle = (key: string) => {
     setVehicle(key)
     const seats = classes.find((v) => v.key === key)?.seats ?? 1
     setGuests((g) => Math.min(g, seats))
-    go(3)
+    go(2)
   }
+  const childSeat = (meta?.amenities ?? []).find((a) => a.key === 'child_seat')
   const toggleAmenity = (key: string) => setAmenities((list) => (list.includes(key) ? list.filter((k) => k !== key) : [...list, key]))
 
-  // ── Step 5: confirm ─────────────────────────────────────────────────
+  // ── Confirm ─────────────────────────────────────────────────
   const confirm = async () => {
     const errs: Record<string, string> = {}
     if (method === 'card') {
@@ -222,13 +215,14 @@ export default function BookingWizard({ user, onCreated, brand }: Props) {
         body: {
           passenger_name: who === 'me' ? user.name : name.trim(),
           passenger_phone: who === 'me' ? user.phone.trim() : phone.trim(),
-          passenger_email: who === 'me' ? user.email : email.trim(),
-          pickup, dropoff, booking_type: kind, scheduled_at: when ? when.toISOString() : null,
+          passenger_email: who === 'me' ? user.email : '',
+          pickup, dropoff, stops, booking_type: when ? 'scheduled' : 'now', scheduled_at: when ? when.toISOString() : null,
           route_preference: pref, route_index: routeIndex, vehicle_class: vehicle, guests,
           amenities, has_pet: hasPet, pet_details: hasPet ? petDetails.trim() : '', notes: notes.trim(),
           payment_method: method === 'card' ? `${cardType}_card` : 'netbanking',
         },
       })
+      clearDraft()
       onCreated(res.booking, res.notifications)
     } catch (err) {
       if (err instanceof ApiError && Object.keys(err.fields).length) {
@@ -242,7 +236,7 @@ export default function BookingWizard({ user, onCreated, brand }: Props) {
   // ── Map ─────────────────────────────────────────────────────────────
   const mapRoutes: MapRoute[] = useMemo(
     () => (plan?.routes ?? [])
-      .filter((r) => step === 1 || r.index === routeIndex)
+      .filter((r) => step === 0 || r.index === routeIndex)
       .map((r) => ({ id: r.index, geometry: r.geometry, selected: r.index === routeIndex, label: `${r.label} · ${minutes(r.duration_s)}` })),
     [plan, routeIndex, step],
   )
@@ -250,20 +244,25 @@ export default function BookingWizard({ user, onCreated, brand }: Props) {
     const out: MapMarker[] = []
     if (pickup) out.push({ id: 'pickup', lat: pickup.lat, lng: pickup.lng, kind: 'pickup', label: 'Pickup' })
     if (dropoff) out.push({ id: 'dropoff', lat: dropoff.lat, lng: dropoff.lng, kind: 'dropoff', label: 'Drop-off' })
-    if (route?.via?.length) for (const v of route.via) out.push({ id: `via-${v.name}`, lat: v.lat, lng: v.lng, kind: 'via', label: `Via ${v.name}` })
-    else if (via && !plan) out.push({ id: 'via', lat: via.lat, lng: via.lng, kind: 'via', label: 'Stop' })
+    stops.forEach((v, i) => out.push({ id: `via-${i}`, lat: v.lat, lng: v.lng, kind: 'via', label: `Stop ${i + 1}: ${placeName(v)}` }))
+    if (!stops.length) for (const v of route?.via ?? []) out.push({ id: `via-${v.name}`, lat: v.lat, lng: v.lng, kind: 'via', label: `Via ${v.name}` })
     return out
-  }, [pickup, dropoff, via, route, plan])
+  }, [pickup, dropoff, stops, route])
 
   const whenLabel = when
     ? when.toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
     : 'As soon as possible'
   const nav = (next: ReactNode) => (
     <div className="wz-nav">
-      <button type="button" className="wz-back" onClick={() => go(step - 1)}><ArrowLeft size={16} /> Back</button>
+      {step === 0
+        ? <Link className="wz-back" to="/"><ArrowLeft size={16} /> Change journey</Link>
+        : <button type="button" className="wz-back" onClick={() => go(step - 1)}><ArrowLeft size={16} /> Back</button>}
       {next}
     </div>
   )
+
+  // Nothing to book yet (page opened directly): the journey is entered on the homepage.
+  if (!pickup || !dropoff) return <Navigate to="/" replace />
 
   return (
     <div className="wz">
@@ -287,108 +286,25 @@ export default function BookingWizard({ user, onCreated, brand }: Props) {
 
       <div className="wz-body">
         <section className="wz-main" key={step}>
-          {/* ── 1 · Journey ───────────────────────────────────────── */}
-          {step === 0 && (
-            <div className="wz-card">
-              <div className={`wz-who ${who}`} role="tablist" aria-label="Who is travelling">
-                <span className="thumb" />
-                <button type="button" role="tab" aria-selected={who === 'me'} onClick={() => setWho('me')}><UserRound size={16} /> Booking for me</button>
-                <button type="button" role="tab" aria-selected={who === 'other'} onClick={() => setWho('other')}><Users size={16} /> Booking for someone else</button>
-              </div>
-
-              <div className="wz-swap">
-                {who === 'me' ? (
-                  <div className="wz-pane from-left" key="me">
-                    {user ? (
-                      <div className="wz-me">
-                        <span className="av">{user.name.split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()}</span>
-                        <span className="grow">
-                          <b>{user.name}</b>
-                          <span>{user.phone || 'No mobile number on your profile'} · {user.email}</span>
-                        </span>
-                        <span className="tag"><ShieldCheck size={13} /> Your account details</span>
-                      </div>
-                    ) : (
-                      <div className="wz-me">
-                        <span className="av"><UserRound size={20} /></span>
-                        <span className="grow">
-                          <b>You are the passenger</b>
-                          <span>No details needed yet. We ask for your name and mobile just before payment.</span>
-                        </span>
-                      </div>
-                    )}
-                    {errors.me && <div className="alert bad" style={{ marginTop: 10 }}>{errors.me} <Link className="link" to="/app/profile">Open My profile</Link></div>}
+          {/* ── Route: working it out, or it could not be worked out ── */}
+          {step === 0 && !plan && (
+            <div className="wz-card wz-wait">
+              {planning ? (
+                <><Spinner /><b>Finding the best routes…</b><span className="muted">Working out the roads and your fixed fare.</span></>
+              ) : (
+                <>
+                  <div className="alert bad">{formError || 'We could not work out this journey.'}</div>
+                  <div className="wz-nav">
+                    <Link className="wz-back" to="/"><ArrowLeft size={16} /> Change journey</Link>
+                    <button type="button" className="wz-cta" onClick={() => void loadPlan('')}>Try again</button>
                   </div>
-                ) : (
-                  <div className="wz-pane from-right" key="other">
-                    <div className="grid c2">
-                      <Field label="Passenger name" error={errors.passenger_name}>
-                        <input className={`input ${errors.passenger_name ? 'invalid' : ''}`} value={name} onChange={(e) => setName(e.target.value)} placeholder="Full name" autoComplete="off" />
-                      </Field>
-                      <Field label="Passenger mobile number" error={errors.passenger_phone}>
-                        <input className={`input ${errors.passenger_phone ? 'invalid' : ''}`} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+44 7700 900123" inputMode="tel" autoComplete="off" />
-                      </Field>
-                    </div>
-                    <Field label="Passenger email (optional)" hint="The chauffeur's details are sent to the passenger as well as to you.">
-                      <input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="passenger@example.com" autoComplete="off" />
-                    </Field>
-                  </div>
-                )}
-              </div>
-
-              <div className="wz-rule" />
-
-              <div className="wz-places">
-                <Field label="Pickup address" error={errors.pickup}>
-                  <AddressInput value={pickup} onChange={setPickup} kind="pickup" placeholder="Start typing an address, postcode or landmark" invalid={!!errors.pickup} />
-                </Field>
-                {showVia ? (
-                  <Field label="Via address" error={errors.via}>
-                    <div className="row">
-                      <div className="grow"><AddressInput value={via} onChange={setVia} placeholder="A stop on the way" invalid={!!errors.via} near={pickup} /></div>
-                      <button type="button" className="btn icon ghost" aria-label="Remove stop" onClick={() => { setShowVia(false); setVia(null) }}><X size={16} /></button>
-                    </div>
-                  </Field>
-                ) : null}
-                <div className="wz-place-tools">
-                  {!showVia && <button type="button" className="wz-link" onClick={() => setShowVia(true)}><Plus size={15} /> Via address</button>}
-                  <button type="button" className="wz-round" onClick={swap} disabled={!pickup && !dropoff} aria-label="Swap pickup and drop-off" title="Swap pickup and drop-off"><ArrowUpDown size={16} /></button>
-                </div>
-                <Field label="Drop-off address" error={errors.dropoff}>
-                  <AddressInput value={dropoff} onChange={setDropoff} kind="dropoff" placeholder="Where are you going?" invalid={!!errors.dropoff} near={pickup} />
-                </Field>
-              </div>
-
-              <div className="wz-when">
-                <div className="segmented" role="tablist" aria-label="When">
-                  <button type="button" className={kind === 'now' ? 'on' : ''} onClick={() => setKind('now')}><Zap size={14} /> Pick me up now</button>
-                  <button type="button" className={kind === 'scheduled' ? 'on' : ''} onClick={() => setKind('scheduled')}><Clock size={14} /> Schedule for later</button>
-                </div>
-                {kind === 'scheduled' && (
-                  <div className="grid c2 wz-fade">
-                    <Field label="Select date" error={errors.scheduled_at}>
-                      <div className="wz-ico-input"><CalendarDays size={16} />
-                        <input className={`input ${errors.scheduled_at ? 'invalid' : ''}`} type="date" value={day} min={dateInput(new Date())} onChange={(e) => setDay(e.target.value)} />
-                      </div>
-                    </Field>
-                    <Field label="Select time">
-                      <div className="wz-ico-input"><Clock size={16} />
-                        <input className="input" type="time" step={300} value={clock} onChange={(e) => setClock(e.target.value)} />
-                      </div>
-                    </Field>
-                  </div>
-                )}
-              </div>
-
-              {formError && <div className="alert bad">{formError}</div>}
-              <button type="button" className="wz-cta block" onClick={() => void searchRide()} disabled={planning}>
-                {planning ? <Spinner /> : <Search size={18} />} {planning ? 'Finding the best routes…' : 'Search ride'}
-              </button>
+                </>
+              )}
             </div>
           )}
 
-          {/* ── 2 · Route ─────────────────────────────────────────── */}
-          {step === 1 && plan && (
+          {/* ── Route ─────────────────────────────────────────────── */}
+          {step === 0 && plan && (
             <div className="wz-card">
               <div className="wz-routes">
                 {plan.routes.map((r) => (
@@ -405,7 +321,7 @@ export default function BookingWizard({ user, onCreated, brand }: Props) {
               </div>
               {plan.note && <div className="alert info">{plan.note}</div>}
 
-              <div className="wz-pref">
+              {stops.length === 0 && <div className="wz-pref">
                 <label htmlFor="wz-pref"><Sparkles size={15} /> Prefer a particular way? Tell us in your own words.</label>
                 <div className="row">
                   <input id="wz-pref" className="input grow" value={prefText} onChange={(e) => setPrefText(e.target.value)} maxLength={300}
@@ -419,14 +335,14 @@ export default function BookingWizard({ user, onCreated, brand }: Props) {
                   {PREF_EXAMPLES.map((ex) => <button type="button" key={ex} className="chip" onClick={() => void loadPlan(ex)}>{ex}</button>)}
                   {pref && <button type="button" className="link small" onClick={() => void loadPlan('')}>Clear preference</button>}
                 </div>
-              </div>
+              </div>}
               {formError && <div className="alert bad">{formError}</div>}
-              {nav(<button type="button" className="wz-cta" onClick={() => go(2)} disabled={planning}>Choose vehicle <ArrowRight size={17} /></button>)}
+              {nav(<button type="button" className="wz-cta" onClick={() => go(1)} disabled={planning}>Choose vehicle <ArrowRight size={17} /></button>)}
             </div>
           )}
 
-          {/* ── 3 · Vehicle ───────────────────────────────────────── */}
-          {step === 2 && route && (
+          {/* ── Vehicle ───────────────────────────────────────────── */}
+          {step === 1 && route && (
             <div className="wz-cars">
               {classes.map((v) => (
                 <article key={v.key} className={`wz-car ${v.key === vehicle ? 'on' : ''}`}>
@@ -449,22 +365,49 @@ export default function BookingWizard({ user, onCreated, brand }: Props) {
                   </div>
                 </article>
               ))}
-              {nav(vehicle ? <button type="button" className="wz-cta" onClick={() => go(3)}>Continue <ArrowRight size={17} /></button> : <span />)}
+              {nav(vehicle ? <button type="button" className="wz-cta" onClick={() => go(2)}>Continue <ArrowRight size={17} /></button> : <span />)}
             </div>
           )}
 
-          {/* ── 4 · Preferences ───────────────────────────────────── */}
-          {step === 3 && car && (
+          {/* ── Preferences ───────────────────────────────────────── */}
+          {step === 2 && car && (
             <div className="wz-card">
+              <div className={`wz-who ${who}`} role="tablist" aria-label="Who is travelling">
+                <span className="thumb" />
+                <button type="button" role="tab" aria-selected={who === 'me'} onClick={() => setWho('me')}><UserRound size={16} /> Booking for me</button>
+                <button type="button" role="tab" aria-selected={who === 'other'} onClick={() => setWho('other')}><Users size={16} /> Booking for someone else</button>
+              </div>
+              {who === 'other' && (
+                <div className="grid c2 wz-fade">
+                  <Field label="Passenger name" error={errors.passenger_name}>
+                    <input className={`input ${errors.passenger_name ? 'invalid' : ''}`} value={name} onChange={(e) => setName(e.target.value)} placeholder="Full name" autoComplete="off" />
+                  </Field>
+                  <Field label="Passenger mobile number" error={errors.passenger_phone}>
+                    <input className={`input ${errors.passenger_phone ? 'invalid' : ''}`} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+44 7700 900123" inputMode="tel" autoComplete="off" />
+                  </Field>
+                </div>
+              )}
+              {errors.me && <div className="alert bad">{errors.me} <Link className="link" to="/app/profile">Open My profile</Link></div>}
+
+              <div className="wz-rule" />
               <div className="wz-block">
                 <div>
                   <h3>Passengers</h3>
-                  <p className="muted small">Your {car.label} seats up to {car.seats}. Travelling with more? <button type="button" className="link" onClick={() => go(2)}>Change vehicle</button></p>
+                  <p className="muted small">Your {car.label} seats up to {car.seats}. Travelling with more? <button type="button" className="link" onClick={() => go(1)}>Change vehicle</button></p>
                 </div>
-                <div className="wz-count">
-                  <button type="button" onClick={() => setGuests((g) => Math.max(1, g - 1))} disabled={guests <= 1} aria-label="Fewer passengers">−</button>
-                  <span className="num" aria-live="polite">{guests}</span>
-                  <button type="button" onClick={() => setGuests((g) => Math.min(car.seats, g + 1))} disabled={guests >= car.seats} aria-label="More passengers">+</button>
+                <div className="wz-party">
+                  <div className="wz-count">
+                    <button type="button" onClick={() => setGuests((g) => Math.max(1, g - 1))} disabled={guests <= 1} aria-label="Fewer passengers">−</button>
+                    <span className="num" aria-live="polite">{guests}</span>
+                    <button type="button" onClick={() => setGuests((g) => Math.min(car.seats, g + 1))} disabled={guests >= car.seats} aria-label="More passengers">+</button>
+                  </div>
+                  {childSeat && (
+                    <button type="button" className={`wz-seat ${amenities.includes('child_seat') ? 'on' : ''}`} onClick={() => toggleAmenity('child_seat')} aria-pressed={amenities.includes('child_seat')}>
+                      <span className="tick">{amenities.includes('child_seat') && <Check size={12} strokeWidth={3.5} />}</span>
+                      <Baby size={19} strokeWidth={1.6} />
+                      <span><b>Child seat</b><small>{childSeat.price ? `+ ${money(childSeat.price, currency, 0)}` : 'Complimentary'}</small></span>
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -472,7 +415,7 @@ export default function BookingWizard({ user, onCreated, brand }: Props) {
               <h3>Amenities in the car</h3>
               <p className="muted small" style={{ marginBottom: 12 }}>Tap everything you would like. Most are with our compliments.</p>
               <div className="wz-amenities">
-                {(meta?.amenities ?? []).map((a) => {
+                {(meta?.amenities ?? []).filter((a) => a.key !== 'child_seat').map((a) => {
                   const Icon = AMENITY_ICONS[a.key] ?? Sparkles
                   const on = amenities.includes(a.key)
                   return (
@@ -503,7 +446,7 @@ export default function BookingWizard({ user, onCreated, brand }: Props) {
                 <textarea className="textarea" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500}
                   placeholder="Flight number, door or gate code, help with luggage, a quiet ride…" />
               </Field>
-              {nav(<button type="button" className="wz-cta" onClick={() => go(user ? PAY : ACCOUNT)}>{user ? 'Continue to payment' : 'Continue'} <ArrowRight size={17} /></button>)}
+              {nav(<button type="button" className="wz-cta" onClick={leavePreferences}>{user ? 'Continue to payment' : 'Continue'} <ArrowRight size={17} /></button>)}
             </div>
           )}
 
@@ -599,25 +542,26 @@ export default function BookingWizard({ user, onCreated, brand }: Props) {
 
         {/* ── Map and running summary ─────────────────────────────── */}
         <aside className="wz-side">
-          <div className={`wz-map ${step >= 2 ? 'short' : ''}`}>
-            <MapView wheelZoom={false} key={step >= 2 ? 'summary' : 'planning'} routes={mapRoutes} markers={mapMarkers} onSelectRoute={(id) => step === 1 && setRouteIndex(Number(id))}
-              fitKey={`${pickup?.lat ?? ''},${pickup?.lng ?? ''}|${dropoff?.lat ?? ''},${dropoff?.lng ?? ''}|${via?.lat ?? ''}|${plan?.routes.length ?? 0}|${step >= 2}`} />
+          <div className={`wz-map ${step >= 1 ? 'short' : ''}`}>
+            <MapView wheelZoom={false} key={step >= 1 ? 'summary' : 'planning'} routes={mapRoutes} markers={mapMarkers} onSelectRoute={(id) => step === 0 && setRouteIndex(Number(id))}
+              fitKey={`${pickup?.lat ?? ''},${pickup?.lng ?? ''}|${dropoff?.lat ?? ''},${dropoff?.lng ?? ''}|${stops.length}|${plan?.routes.length ?? 0}|${step >= 1}`} />
           </div>
-          {step > 0 && pickup && dropoff && (
+          {(
             <div className="wz-summary">
               <div className="wz-eyebrow">Your journey</div>
               <ul className="legs">
                 <li className="a"><span>Pickup</span>{shortAddress(pickup.label)}</li>
+                {stops.map((v, i) => <li className="v" key={`${v.lat},${v.lng},${i}`}><span>Via {stops.length > 1 ? i + 1 : ''}</span>{shortAddress(v.label)}</li>)}
                 <li className="b"><span>Drop-off</span>{shortAddress(dropoff.label)}</li>
               </ul>
               <dl>
                 <div><dt>When</dt><dd>{whenLabel}</dd></div>
                 <div><dt>Passenger</dt><dd>{who === 'me' ? user?.name ?? 'You' : name}</dd></div>
                 {route && <div><dt>Route</dt><dd>{route.label} · {km(route.distance_m)} · {minutes(route.duration_s)}</dd></div>}
-                {car && step > 2 && <div><dt>Vehicle</dt><dd>{car.label}</dd></div>}
-                {step > 3 && <div><dt>Passengers</dt><dd>{guests}</dd></div>}
+                {car && step > 1 && <div><dt>Vehicle</dt><dd>{car.label}</dd></div>}
+                {step > 2 && <div><dt>Passengers</dt><dd>{guests}</dd></div>}
               </dl>
-              {step > 2 && baseFare !== null && total !== null && (
+              {step > 1 && baseFare !== null && total !== null && (
                 <div className="bill">
                   <div><span>Journey fare</span><span className="num">{money(baseFare, currency)}</span></div>
                   {extras.map((a) => <div key={a.key}><span>{a.label}</span><span className="num">{money(a.price, currency)}</span></div>)}

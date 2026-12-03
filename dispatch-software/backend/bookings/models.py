@@ -79,6 +79,7 @@ class Booking(models.Model):
     dropoff_address = models.CharField(max_length=300)
     dropoff_lat = models.FloatField()
     dropoff_lng = models.FloatField()
+    stops = models.JSONField(default=list, blank=True)  # places to call at on the way: [{"label", "lat", "lng"}, ...]
 
     has_pet = models.BooleanField(default=False)
     pet_details = models.CharField(max_length=120, blank=True)

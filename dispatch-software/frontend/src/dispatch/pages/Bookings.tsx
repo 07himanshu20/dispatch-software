@@ -1,13 +1,13 @@
 /* Live bookings queue (scope "open") and cleared bookings archive (scope "cleared"). */
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { CalendarPlus, Search, X } from 'lucide-react'
-import { Chevron, Empty, Loading, StatusPill, useLoad } from '../../components/ui'
+import { Empty, Loading, StatusPill, useLoad } from '../../components/ui'
 import { api } from '../../lib/api'
 import { dateTime, money, number, relative, shortAddress } from '../../lib/format'
 import type { Booking } from '../../lib/types'
 import BookingDetail from '../BookingDetail'
-import { KpiTile, PageHeader } from '../kit'
+import { KpiTile, PageHeader, PopCard } from '../kit'
 import { useLive } from '../live'
 
 const STATUSES: Record<'open' | 'cleared', { key: string; label: string }[]> = {
@@ -23,6 +23,13 @@ const STATUSES: Record<'open' | 'cleared', { key: string; label: string }[]> = {
     { key: 'cancelled', label: 'Cancelled' },
   ],
 }
+/** Ready-made views that the dashboard tiles open (?when=…). The tile's link carries the dates, so both count the same days. */
+const VIEWS: Record<string, { label: string; scope?: string; keep?: (b: Booking) => boolean }> = {
+  today: { label: 'Pickups today, every status', scope: 'all' },
+  upcoming: { label: 'Upcoming, next 7 days', keep: (b) => ['pending', 'allocated'].includes(b.status) },
+  live: { label: 'Live and allocated', keep: (b) => b.status !== 'pending' },
+  day: { label: 'Pickups on the chosen day, every status', scope: 'all' },
+}
 const SOURCES = [['portal', 'Client portal'], ['dispatch', 'Dispatch desk'], ['api', 'Open API'], ['affiliate', 'Affiliate']]
 
 export default function Bookings({ scope }: { scope: 'open' | 'cleared' }) {
@@ -31,8 +38,13 @@ export default function Bookings({ scope }: { scope: 'open' | 'cleared' }) {
   const status = params.get('status') ?? ''
   const source = params.get('source') ?? ''
   const vehicleClass = params.get('class') ?? ''
+  const view = scope === 'open' ? VIEWS[params.get('when') ?? ''] : undefined
   const dateFrom = params.get('date_from') ?? ''
   const dateTo = params.get('date_to') ?? ''
+  // A day picked from the calendar in the top bar names its date on the filter chip.
+  const viewLabel = view && params.get('when') === 'day' && dateFrom
+    ? `Pickups on ${new Date(dateFrom + 'T00:00:00').toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' })}, every status`
+    : view?.label
   const q = params.get('q') ?? ''
   const ref = (params.get('ref') ?? '').toUpperCase()
   const [text, setText] = useState(q)
@@ -59,8 +71,8 @@ export default function Bookings({ scope }: { scope: 'open' | 'cleared' }) {
   }, [text])
 
   const { data, loading, error, reload } = useLoad(
-    () => api<{ results: Booking[]; count: number }>('/api/dispatch/bookings/', { params: { scope, q, source, date_from: dateFrom, date_to: dateTo } }),
-    [scope, q, source, dateFrom, dateTo],
+    () => api<{ results: Booking[]; count: number }>('/api/dispatch/bookings/', { params: { scope: view?.scope ?? scope, q, source, date_from: dateFrom, date_to: dateTo } }),
+    [scope, view?.scope, q, source, dateFrom, dateTo],
   )
   useEffect(() => {
     if (bookingVersion) reload()
@@ -90,15 +102,16 @@ export default function Bookings({ scope }: { scope: 'open' | 'cleared' }) {
     return () => document.removeEventListener('mousedown', close)
   }, [openKpi])
 
-  const all = useMemo(() => data?.results ?? [], [data])
+  const all = useMemo(() => (data?.results ?? []).filter((b) => !view?.keep || view.keep(b)), [data, view])
   const inClass = useMemo(() => (vehicleClass ? all.filter((b) => b.vehicle_class === vehicleClass) : all), [all, vehicleClass])
   const rows = useMemo(() => (status ? inClass.filter((b) => b.status === status) : inClass), [inClass, status])
   const totalFare = rows.reduce((sum, b) => sum + Number(b.fare), 0)
-  const filtered = !!(status || source || q || dateFrom || dateTo || vehicleClass)
-  const toggle = (reference: string) => {
-    setOpen((cur) => (cur === reference ? null : reference))
+  const filtered = !!(status || source || q || dateFrom || dateTo || vehicleClass || view)
+  const close = () => {
+    setOpen(null)
     if (ref) set({ ref: '' })
   }
+  const shown = open ? all.find((b) => b.reference === open) ?? null : null
 
   const tiles = STATUSES[scope]
   return (
@@ -106,8 +119,8 @@ export default function Bookings({ scope }: { scope: 'open' | 'cleared' }) {
       <PageHeader
         title={scope === 'open' ? 'Live bookings' : 'Cleared bookings'}
         subtitle={scope === 'open'
-          ? 'Every booking that still needs action, soonest pickup first. Click a row to allocate, dispatch or follow the car.'
-          : 'Completed and cancelled journeys. Click a row for the full record.'}
+          ? 'Every booking that still needs action, soonest pickup first. Click a row to open its card: allocate, dispatch or follow the car.'
+          : 'Completed and cancelled journeys. Click a row to open the full record.'}
         actions={<Link className="btn primary" to="/dispatch/new-booking"><CalendarPlus size={16} /> New booking</Link>} />
 
       <div className={`grid ${scope === 'open' ? 'bk-tiles5' : 'c3'}`}>
@@ -174,6 +187,7 @@ export default function Bookings({ scope }: { scope: 'open' | 'cleared' }) {
               {s.label} · {inClass.filter((b) => b.status === s.key).length}
             </button>
           ))}
+          {view && <button className="chip on" onClick={() => set({ when: '', date_from: '', date_to: '' })}>{viewLabel} <X size={12} /></button>}
           {vehicleClass && <button className="chip on" onClick={() => set({ class: '' })}>Class: {vehicleClass} <X size={12} /></button>}
           <span className="grow" />
           <span className="small muted">{number(rows.length)} bookings · {money(totalFare)}</span>
@@ -192,7 +206,6 @@ export default function Bookings({ scope }: { scope: 'open' | 'cleared' }) {
             <table className="table">
               <thead>
                 <tr>
-                  <th style={{ width: 28 }} />
                   <th>Reference</th>
                   <th>Pickup time</th>
                   <th>Passenger</th>
@@ -205,12 +218,8 @@ export default function Bookings({ scope }: { scope: 'open' | 'cleared' }) {
                 </tr>
               </thead>
               <tbody>
-                {rows.map((b) => {
-                  const isOpen = open === b.reference
-                  return (
-                    <Fragment key={b.reference}>
-                      <tr id={`bk-${b.reference}`} className={`clickable ${isOpen ? 'open' : ''}`} onClick={() => toggle(b.reference)}>
-                        <td><Chevron open={isOpen} /></td>
+                {rows.map((b) => (
+                      <tr key={b.reference} id={`bk-${b.reference}`} className={`clickable ${open === b.reference ? 'open' : ''}`} onClick={() => setOpen(b.reference)} title="Open booking">
                         <td><span className="mono strong">{b.reference}</span></td>
                         <td className="nowrap">
                           {dateTime(b.scheduled_at)}
@@ -239,19 +248,21 @@ export default function Bookings({ scope }: { scope: 'open' | 'cleared' }) {
                         <td><StatusPill status={b.status} label={b.status_label} /></td>
                         <td className="small muted nowrap">{b.source_label}</td>
                       </tr>
-                      {isOpen && (
-                        <tr className="detail">
-                          <td colSpan={10}><BookingDetail reference={b.reference} onChanged={reload} /></td>
-                        </tr>
-                      )}
-                    </Fragment>
-                  )
-                })}
+                ))}
               </tbody>
             </table>
           </div>
         )}
       </div>
+
+      {open && (
+        <PopCard key={open} size="wide" onClose={close}
+          title={<span className="mono">{open}</span>}
+          badge={shown ? <StatusPill status={shown.status} label={shown.status_label} /> : undefined}
+          subtitle={shown ? `${shown.passenger_name} · ${dateTime(shown.scheduled_at)} · ${shortAddress(shown.pickup_address)} → ${shortAddress(shown.dropoff_address)}` : undefined}>
+          <BookingDetail reference={open} onChanged={reload} />
+        </PopCard>
+      )}
     </div>
   )
 }
